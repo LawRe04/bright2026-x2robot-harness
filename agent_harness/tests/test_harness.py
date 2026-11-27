@@ -354,5 +354,29 @@ class DualSystemRelayTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("POUR_GRAIN", received_upstream[1]["instruction"])
 
 
+    def test_single_line_instruction_normalization_and_no_both_hands(self):
+        from agent_harness.vertex_agent import _normalize_single_line_instruction
+
+        self.assertEqual(
+            _normalize_single_line_instruction("左手拿左侧簸箕，\n右手拿右侧扫帚", lang="zh"),
+            "左手拿左侧簸箕，右手拿右侧扫帚",
+        )
+        self.assertEqual(
+            _normalize_single_line_instruction("use the left hand to hold,\nuse the right hand to sweep", lang="en"),
+            "use the left hand to hold, use the right hand to sweep",
+        )
+        bb = Blackboard(task=build_task_spec("D3", case_id=1), lang="zh")
+        bb.set_subgoal("左手拿簸箕\n右手拿扫帚")
+        self.assertNotIn("\n", bb.current_instruction)
+        self.assertEqual(bb.current_instruction, "左手拿簸箕，右手拿扫帚")
+        for demo in ("D1", "D2", "D3", "D4", "D5"):
+            spec = build_task_spec(demo)
+            for st in spec.stages:
+                self.assertNotIn("\n", st.default_instruction_zh)
+                self.assertNotIn("\n", st.default_instruction_en)
+                self.assertNotIn("双手", st.default_instruction_zh)
+                self.assertNotIn("both hands", st.default_instruction_en.lower())
+
+
 if __name__ == "__main__":
     unittest.main()

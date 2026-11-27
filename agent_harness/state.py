@@ -82,13 +82,18 @@ class Blackboard:
     def current_stage(self) -> StageSpec:
         return self.task.stages[self.stage_index]
 
+    def _clean_instruction(self, text: str) -> str:
+        parts = [line.strip().strip("，,；;") for line in text.splitlines() if line.strip()]
+        sep = "，" if self.lang == "zh" else ", "
+        return sep.join(parts)
+
     def set_subgoal(
         self,
         instruction: str,
         post_condition: str | None = None,
         active_arm: str | None = None,
     ) -> None:
-        text = instruction.strip()
+        text = self._clean_instruction(instruction)
         if not text:
             raise ValueError("Subgoal instruction must not be empty")
         self.current_instruction = text
@@ -126,7 +131,7 @@ class Blackboard:
         self.chunks_in_stage = 0
         self.retries_in_stage = 0
         self.confirm_streak = 0
-        self.current_instruction = (next_instruction or stage.default_instruction(self.lang)).strip()
+        self.current_instruction = self._clean_instruction(next_instruction or stage.default_instruction(self.lang))
         self.current_post_condition = (next_post_condition or stage.post_condition).strip()
         self.active_arm = stage.active_arm
         self.stage_start_front = None
@@ -154,7 +159,7 @@ class Blackboard:
             self.retries_in_stage += 1
         else:
             self.retries_in_stage = 0
-        self.current_instruction = (instruction or stage.default_instruction(self.lang)).strip()
+        self.current_instruction = self._clean_instruction(instruction or stage.default_instruction(self.lang))
         self.current_post_condition = (post_condition or stage.post_condition).strip()
         self.active_arm = active_arm if active_arm in ("left", "right", "both") else stage.active_arm
         self.stage_start_front = None

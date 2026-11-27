@@ -166,8 +166,8 @@ def _d3_grain_station(case_id: int) -> TaskSpec:
         goal_summary="道具角色：白色方形小盒是主储料盒（内装棕色木珠），深棕色圆碗是配料碗，透明方形大罐是废料盒，双耳实木托盘是出餐托盘，米白色簸箕与灰色小扫帚是清扫工具。流程：先把深棕色圆碗放入实木托盘并放稳 → 再抓起装有棕色木珠的白色方形小盒将木珠全部倒入托盘内的深棕色圆碗 → 将倒空的白色方形小盒放回它原本所在的桌面空位并松开 → 若桌面有散落木珠则用簸箕和扫帚扫入透明方形废料盒（无散落直接跳过）→ 最后双手端起实木托盘平稳移动并放下。",
         hard_rules=[
             "所有物体的位置与方位完全以当前三路实时画面为准，不预设左右或前后；首帧须在 world_memory 中记录各物体的初始位置（特别是主储料盒原位）",
-            "单臂操作时按目标物体当前所在一侧就近选臂，避免跨托盘硬伸手；指令中只写动作与目标物体，不提闲置手臂或无关废料盒",
-            "vla_instruction 必须用自然动词短句（抓起/放到/倒入/倒扣/扫进/端起），严禁写“爪尖移到某沿正上方”等几何描述",
+            "单臂操作时按目标物体当前所在一侧就近选臂，明确主语（用左手/用右手）+ 桌面方位与颜色材质物体 + 目标结果姿态，绝不提闲置手臂或无关废料盒",
+            "双臂操作一律分左手、右手写两遍并用单行逗号隔开（左手…，右手…），严禁写“用双手/双手”、严禁换行、严禁手臂瞬时移动方向（如向左移动）和几何描述（如爪尖移到某沿正上方）",
             "透明方形大罐是废料盒，倒料阶段勿触碰；主料木珠在白色方形小盒内",
             "归位阶段（RETURN_BOX）必须把空白色方形小盒放回其原本起始一侧的桌面空位，不要跨侧归位或放进托盘",
             "倒料防死磕上限：若圆碗内已落入大部分木珠、仅剩极少数(<=3颗)卡角且 retries_in_stage >= 3，先试一次“举高一点再倒扣”；若 retries_in_stage >= 4 仍停滞，推进到 RETURN_BOX 以保住归位与双臂端盘分数",
@@ -218,8 +218,8 @@ def _d3_grain_station(case_id: int) -> TaskSpec:
             StageSpec(
                 stage_id="CARRY_TRAY",
                 description="用双臂握住双耳实木托盘两侧提手，平稳端起托盘移动一小段并平稳放下（保持圆碗不翻倒）",
-                default_instruction_zh="双手抓住实木托盘两侧提手平稳端起移动并放下",
-                default_instruction_en="grasp both handles of the wooden tray with both hands, lift smoothly, move, and place down gently",
+                default_instruction_zh="左手抓住实木托盘左侧提手平稳端起移动并放下，右手抓住实木托盘右侧提手平稳端起移动并放下",
+                default_instruction_en="use the left hand to grasp the left handle of the wooden tray, lift smoothly, move and place down gently, and the right hand to grasp the right handle of the wooden tray, lift smoothly, move and place down gently",
                 post_condition="实木托盘已平稳端起移动后稳妥放回桌面，盘内深棕色圆碗未翻倒且双爪已松开",
                 active_arm="both",
                 max_chunks=16,

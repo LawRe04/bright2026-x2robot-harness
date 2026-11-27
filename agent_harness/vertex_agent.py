@@ -62,6 +62,15 @@ class BaseSystem2Agent:
         raise NotImplementedError
 
 
+def _normalize_single_line_instruction(text: str, lang: str = "zh") -> str:
+    """Collapse any accidental multi-line instruction into a single VLA-friendly sentence."""
+    parts = [line.strip().strip("，,；;") for line in text.splitlines() if line.strip()]
+    if not parts:
+        return ""
+    sep = "，" if lang == "zh" else ", "
+    return sep.join(parts)
+
+
 def _parse_json_object(text: str) -> dict[str, Any]:
     cleaned = text.strip()
     if cleaned.startswith("```"):
@@ -201,9 +210,29 @@ class VertexSystem2Agent(BaseSystem2Agent):
         failure_reason: str | None = None,
     ) -> PlanDecision:
         lang_rule = (
-            "vla_instruction 必须使用简短、具体的中文单步原子动作指令（8~22字），用外观+方位锚定物体（例如“抓起桌面左侧红盖药瓶”），严禁写长段复合任务。"
+            "vla_instruction 必须是单行简短中文日常动作指令（严禁换行 \\n，严禁写“用双手/双手”），只使用以下 2 种句式之一：\n"
+            "  ① 单臂任务（8~28字）：`用左手/右手 + 动作动词 + 桌面方位与颜色材质物体 + 目标落点与结果姿态`"
+            "（如：`用左手抓起左后方的深棕色圆碗，直立放到中央木托盘里并松开`）。单臂时严禁提及另一只闲置手或无关物体。\n"
+            "  ② 双臂任务（无论分工还是共持同一物体，一律分左右手写两遍，单行逗号隔开）："
+            "`左手[动作+目标物体/部位+结果姿态]，右手[动作+目标物体/部位+结果姿态]`"
+            "（如：`左手拿左侧米白色簸箕贴紧桌面，右手拿右侧小扫帚把散落木珠扫进簸箕`；"
+            "端托盘也拆写：`左手抓住中央实木托盘左侧提手平稳端起移动并放下，右手抓住中央实木托盘右侧提手平稳端起移动并放下`）。\n"
+            "硬禁令：① 只写常见日常动词（抓起/放到/倒入/倒扣/拧开/推合/擦拭/扫进/端起/松开收回）；"
+            "② 严禁写“用双手/双手”，需要两手同时操作时必须分别写清楚左手和右手；"
+            "③ 严禁写手臂瞬时移动方向（如“向左移动”“向前伸”），只锚定物体的桌面方位（如“左边的”“右前方的”）；"
+            "④ 严禁写底层几何/运动学词（如“爪尖移到某沿正上方”“夹爪张开角度”）；"
+            "⑤ 严禁写否定句或条件句（如“不要碰白盒”“如果倒不出就…”）。"
             if blackboard.lang == "zh"
-            else "vla_instruction must be a short, concrete English single-step manipulation command (6-14 words) grounded by appearance and relative position."
+            else (
+                "vla_instruction MUST be a single-line everyday English manipulation command (NO newlines \\n, NEVER write 'both hands') "
+                "using ONLY one of 2 templates:\n"
+                "  1) Single-arm (6-20 words): `use the left/right hand to <verb> <table-position + color/material object> <target placement/end-state>` "
+                "(NEVER mention the idle hand or distractors).\n"
+                "  2) Bimanual (ALWAYS spell out left hand and right hand separately on one line separated by a comma, even for the same object): "
+                "`use the left hand to <left action/part/end-state>, and the right hand to <right action/part/end-state>`.\n"
+                "Hard bans: NEVER write 'both hands', transient arm travel directions ('move left/forward'), low-level kinematic phrasing "
+                "('move fingertip above rim'), negations ('do not touch'), or conditionals ('if stuck')."
+            )
         )
         hanoi_hint = ""
         if blackboard.current_stage.rule_hook == "hanoi_solver":
@@ -233,7 +262,8 @@ class VertexSystem2Agent(BaseSystem2Agent):
             '  "request_crop": null or {"camera": "front", "box": [ymin, xmin, ymax, xmax]},\n'
             '  "world_memory_patch": { ... },\n'
             '  "next_stage_id": "<stage_id from remaining/current stages or fallback>",\n'
-            '  "vla_instruction": "<short grounded instruction for WALL-OSS 1.0>",\n'
+            '  "active_arm": "left" | "right" | "both",\n'
+            '  "vla_instruction": "<single-line grounded instruction for WALL-OSS 1.0>",\n'
             '  "post_condition": "<observable visual condition proving this single step succeeded>",\n'
             '  "reflection": "<one-sentence diagnosis if replanning, else empty string>",\n'
             '  "task_completed": false,\n'
@@ -277,7 +307,7 @@ class VertexSystem2Agent(BaseSystem2Agent):
                 )
 
         mem_patch = out.get("world_memory_patch") if isinstance(out.get("world_memory_patch"), dict) else {}
-        vla_instr = str(out.get("vla_instruction") or "").strip()
+        vla_instr = _normalize_single_line_instruction(str(out.get("vla_instruction") or ""), blackboard.lang)
         post_cond = str(out.get("post_condition") or "").strip() or None
         task_done = bool(out.get("task_completed", False))
 
@@ -297,10 +327,14 @@ class VertexSystem2Agent(BaseSystem2Agent):
         if not vla_instr:
             vla_instr = blackboard.current_stage.default_instruction(blackboard.lang)
 
+        raw_arm = str(out.get("active_arm") or "").strip().lower()
+        active_arm = raw_arm if raw_arm in ("left", "right", "both") else None
+
         return PlanDecision(
             vla_instruction=vla_instr,
             post_condition=post_cond,
             next_stage_id=out.get("next_stage_id"),
+            active_arm=active_arm,
             world_memory_patch=mem_patch or None,
             reflection=str(out.get("reflection") or "").strip() or None,
             task_completed=task_done,
