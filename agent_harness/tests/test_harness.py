@@ -15,6 +15,7 @@ from websockets.asyncio.client import connect
 from websockets.asyncio.server import serve
 
 from agent_harness.experience import load_experience, summarize_run_and_update
+from agent_harness.openai_agent import DualOpenAISystem2Agent
 from agent_harness.protocol import (
     ProprioWatchdog,
     WatchdogConfig,
@@ -26,6 +27,7 @@ from agent_harness.protocol import (
     unpack,
 )
 from agent_harness.relay import DualSystemHarness, RelayConfig
+from agent_harness.state import Blackboard
 from agent_harness.tasks import build_task_spec
 from agent_harness.tools import crop_zoom_jpeg, overlay_region_grid, solve_hanoi_next_move
 from agent_harness.vertex_agent import MockSystem2Agent
@@ -156,6 +158,16 @@ class DualSystemRelayTests(unittest.IsolatedAsyncioTestCase):
 
         task = build_task_spec("D3", case_id=1)  # 5 stages
         agent = MockSystem2Agent(complete_after_verifies=1, delay_sec=0.01)
+        # Verify default confirm_required=1 advances even with low confidence (no confidence threshold)
+        orig_verify = agent.verify_option
+
+        def low_conf_verify(images, proprio, blackboard, trigger_reason):
+            self.assertIsNotNone(blackboard.stage_start_front)
+            v = orig_verify(images, proprio, blackboard, trigger_reason)
+            v.confidence = 0.40
+            return v
+
+        agent.verify_option = low_conf_verify  # type: ignore[method-assign]
 
         with tempfile.TemporaryDirectory() as tmpdir:
             async with serve(mock_wallx, "127.0.0.1", 0) as upstream:
@@ -165,7 +177,6 @@ class DualSystemRelayTests(unittest.IsolatedAsyncioTestCase):
                     upstream_headers={"Authorization": "Bearer test-wallx-key"},
                     task=task,
                     lang="zh",
-                    confirm_required=1,
                     log_root=Path(tmpdir),
                     experience_dir=None,
                     auto_summarize=False,
@@ -236,6 +247,111 @@ class DualSystemRelayTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(updated["runs_summarized"], ["20261127_test_D3"])
             loaded = load_experience("D3", root=exp_root)
             self.assertEqual(loaded["avoid_pitfalls"], ["不要提左手"])
+
+    def test_dual_openai_disables_verifier_cot_and_includes_stage_start_front(self):
+        agent = DualOpenAISystem2Agent(
+            planner_api_key="test-gpt",
+            verifier_api_key="test-ds",
+            use_grid_overlay=False,
+            allow_crop_zoom=False,
+        )
+        captured: list[dict] = []
+
+        def fake_call_json(client, model, system_prompt, user_content, temperature=None, reasoning_effort=None, extra_body=None):
+            captured.append(
+                {
+                    "model": model,
+                    "user_content": user_content,
+                    "reasoning_effort": reasoning_effort,
+                    "extra_body": extra_body,
+                }
+            )
+            if model == agent.verifier_model:
+                return {"status": "completed", "holding": "none", "confidence": 0.4, "reason": "ok"}
+            return {
+                "next_stage_id": "POUR_GRAIN",
+                "active_arm": "right",
+                "vla_instruction": "抓起右侧白色小方盒",
+                "post_condition": "已抬起",
+                "task_completed": False,
+                "reason": "ok",
+            }
+
+        agent._call_json = fake_call_json  # type: ignore[method-assign]
+        jpg_start = make_dummy_jpeg(color=(10, 20, 30))
+        jpg_curr = make_dummy_jpeg(color=(200, 100, 50))
+        images = {"front": jpg_curr, "left_wrist": jpg_curr, "right_wrist": jpg_curr}
+        bb = Blackboard(task=build_task_spec("D3", case_id=1), lang="zh")
+        bb.stage_start_front = jpg_start
+
+        verdict = agent.verify_option(images, {}, bb, "heartbeat")
+        self.assertEqual(verdict.status, "completed")
+        self.assertEqual(captured[0]["extra_body"], {"thinking": {"type": "disabled"}})
+        self.assertIn("stage_start_front", captured[0]["user_content"][0]["text"])
+
+        plan = agent.ground_and_plan(images, {}, bb, mode="substep_done")
+        self.assertEqual(plan.next_stage_id, "POUR_GRAIN")
+        self.assertEqual(captured[1]["reasoning_effort"], "xhigh")
+        self.assertIn("stage_start_front", captured[1]["user_content"][0]["text"])
+
+        # Advancing/jumping stage clears stage_start_front until refreshed by relay
+        bb.jump_to_stage("POUR_GRAIN", instruction=plan.vla_instruction)
+        self.assertIsNone(bb.stage_start_front)
+
+    async def test_verify_completed_pauses_vla_until_planner_finishes(self):
+        jpg = make_dummy_jpeg()
+        received_upstream: list[dict] = []
+        meta_frame = pack({"model": "wall-x", "model_version": "test"})
+        reply_frame = pack(make_wallx_reply())
+
+        async def mock_wallx(ws):
+            await ws.send(meta_frame)
+            async for frame in ws:
+                received_upstream.append(unpack(frame))
+                await ws.send(reply_frame)
+
+        # Slow planner (0.15s) vs fast verifier (0.0s): next chunk sent while planner runs
+        # must pause and NOT hit WALL-OSS with the old instruction.
+        agent = MockSystem2Agent(complete_after_verifies=1, delay_sec=0.0)
+        orig_plan = agent.ground_and_plan
+
+        def slow_plan(images, proprio, blackboard, mode="init", failure_reason=None):
+            if mode == "substep_done":
+                import time as _time
+                _time.sleep(0.15)
+            return orig_plan(images, proprio, blackboard, mode=mode, failure_reason=failure_reason)
+
+        agent.ground_and_plan = slow_plan  # type: ignore[method-assign]
+
+        task = build_task_spec("D3", case_id=1)
+        async with serve(mock_wallx, "127.0.0.1", 0) as upstream:
+            up_port = upstream.sockets[0].getsockname()[1]
+            cfg = RelayConfig(
+                upstream_url=f"ws://127.0.0.1:{up_port}",
+                upstream_headers={},
+                task=task,
+                lang="zh",
+                log_root=None,
+                experience_dir=None,
+                auto_summarize=False,
+                watchdog=WatchdogConfig(min_chunks_before_verify=1, heartbeat_chunks=1),
+            )
+            harness = DualSystemHarness(cfg, agent=agent)
+            async with serve(harness.handle, "127.0.0.1", 0) as server:
+                port = server.sockets[0].getsockname()[1]
+                async with connect(f"ws://127.0.0.1:{port}") as client:
+                    await client.recv()
+                    # Chunk 1 triggers verify -> completed -> pauses VLA while planner sleeps 0.15s
+                    await client.send(pack(make_observation(jpg, pos_x=0.35)))
+                    await client.recv()
+                    await asyncio.sleep(0.03)  # let verify finish & clear planner_ready
+                    # Chunk 2 arrives during planner sleep: must wait and then send POUR_GRAIN (not MOVE_BOWL_TO_TRAY)
+                    await client.send(pack(make_observation(jpg, pos_x=0.37)))
+                    await client.recv()
+
+        self.assertEqual(len(received_upstream), 2)
+        self.assertIn("MOVE_BOWL_TO_TRAY", received_upstream[0]["instruction"])
+        self.assertIn("POUR_GRAIN", received_upstream[1]["instruction"])
 
 
 if __name__ == "__main__":

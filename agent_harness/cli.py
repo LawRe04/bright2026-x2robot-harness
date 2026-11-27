@@ -129,7 +129,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--heartbeat-chunks", type=int, default=3, help="Max chunks between verification heartbeats")
     p.add_argument("--min-chunks", type=int, default=2, help="Warmup chunks before verifying a new stage")
     p.add_argument("--min-chunks-before-fail", type=int, default=6, help="Min chunks in stage before allowing non-stall failed replan")
-    p.add_argument("--confirm-required", type=int, default=2, help="Consecutive completed verdicts required (unless conf >= 0.92)")
+    p.add_argument("--confirm-required", type=int, default=1, help="Consecutive completed verdicts required to trigger transition (no confidence threshold)")
     p.add_argument("--no-grid", action="store_true", help="Disable LEFT/CENTER/RIGHT overlay on front view sent to System 2")
     p.add_argument("--no-crop-zoom", action="store_true", help="Disable 1-shot AMP1 crop_zoom pass")
     p.add_argument("--log-dir", default="logs", help="Directory for JSONL + keyframe blackbox logs")

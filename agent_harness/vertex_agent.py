@@ -160,18 +160,30 @@ class VertexSystem2Agent(BaseSystem2Agent):
             raise RuntimeError(f"Empty response from Vertex model {model}")
         return _parse_json_object(resp.text)
 
-    def _image_parts(self, images: dict[str, bytes], extra_crop: tuple[str, bytes] | None = None) -> list[Any]:
+    def _image_parts(
+        self,
+        images: dict[str, bytes],
+        extra_crop: tuple[str, bytes] | None = None,
+        stage_start_front: bytes | None = None,
+    ) -> list[Any]:
         from google.genai import types
 
+        parts: list[Any] = []
+        if stage_start_front is not None:
+            ref_bytes = overlay_region_grid(stage_start_front) if self.use_grid_overlay else stage_start_front
+            parts.extend([
+                "Reference camera: stage_start_front (front view captured when this stage began; compare against current front):",
+                types.Part.from_bytes(data=ref_bytes, mime_type="image/jpeg"),
+            ])
         front_bytes = overlay_region_grid(images["front"]) if self.use_grid_overlay else images["front"]
-        parts: list[Any] = [
-            "Camera: front (head view; yellow lines divide LEFT / CENTER / RIGHT):",
+        parts.extend([
+            "Camera: current front (head view; yellow lines divide LEFT / CENTER / RIGHT):",
             types.Part.from_bytes(data=front_bytes, mime_type="image/jpeg"),
             "Camera: left_wrist:",
             types.Part.from_bytes(data=images["left_wrist"], mime_type="image/jpeg"),
             "Camera: right_wrist:",
             types.Part.from_bytes(data=images["right_wrist"], mime_type="image/jpeg"),
-        ]
+        ])
         if extra_crop is not None:
             label, crop_bytes = extra_crop
             parts.extend([
@@ -235,7 +247,8 @@ class VertexSystem2Agent(BaseSystem2Agent):
             "blackboard": blackboard.to_prompt_summary(),
             "proprio": proprio,
         }
-        parts = [json.dumps(context, ensure_ascii=False), *self._image_parts(images)]
+        start_ref = blackboard.stage_start_front if mode != "init" else None
+        parts = [json.dumps(context, ensure_ascii=False), *self._image_parts(images, stage_start_front=start_ref)]
         out = self._call_vertex_json(
             self.planner_model, system_prompt, parts, self.planner_thinking_level
         )
@@ -253,7 +266,11 @@ class VertexSystem2Agent(BaseSystem2Agent):
                 }
                 parts2 = [
                     json.dumps(followup_ctx, ensure_ascii=False),
-                    *self._image_parts(images, extra_crop=(f"{cam} {crop_req['box']}", zoomed)),
+                    *self._image_parts(
+                        images,
+                        extra_crop=(f"{cam} {crop_req['box']}", zoomed),
+                        stage_start_front=start_ref,
+                    ),
                 ]
                 out = self._call_vertex_json(
                     self.planner_model, system_prompt, parts2, self.planner_thinking_level
@@ -324,7 +341,10 @@ class VertexSystem2Agent(BaseSystem2Agent):
             "world_memory": blackboard.world_memory,
             "proprio": proprio,
         }
-        parts = [json.dumps(context, ensure_ascii=False), *self._image_parts(images)]
+        parts = [
+            json.dumps(context, ensure_ascii=False),
+            *self._image_parts(images, stage_start_front=blackboard.stage_start_front),
+        ]
         out = self._call_vertex_json(
             self.verifier_model, system_prompt, parts, self.verifier_thinking_level
         )

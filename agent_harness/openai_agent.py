@@ -49,13 +49,17 @@ class DualOpenAISystem2Agent(BaseSystem2Agent):
         verifier_base_url: str = "https://api.deepseek.com",
         planner_proxy: str | None = "http://127.0.0.1:7897",
         verifier_proxy: str | None = None,
-        planner_timeout_s: float = 25.0,
+        planner_timeout_s: float = 90.0,
         verifier_timeout_s: float = 18.0,
+        planner_reasoning_effort: str | None = "xhigh",
+        verifier_disable_thinking: bool = True,
         use_grid_overlay: bool = True,
         allow_crop_zoom: bool = True,
     ):
         self.planner_model = planner_model
         self.verifier_model = verifier_model
+        self.planner_reasoning_effort = planner_reasoning_effort
+        self.verifier_disable_thinking = verifier_disable_thinking
         self.use_grid_overlay = use_grid_overlay
         self.allow_crop_zoom = allow_crop_zoom
 
@@ -86,6 +90,8 @@ class DualOpenAISystem2Agent(BaseSystem2Agent):
         system_prompt: str,
         user_content: list[dict[str, Any]],
         temperature: float | None = None,
+        reasoning_effort: str | None = None,
+        extra_body: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
         kwargs: dict[str, Any] = {
             "model": model,
@@ -97,11 +103,27 @@ class DualOpenAISystem2Agent(BaseSystem2Agent):
         }
         if temperature is not None:
             kwargs["temperature"] = temperature
+        if reasoning_effort is not None:
+            kwargs["reasoning_effort"] = reasoning_effort
+        if extra_body is not None:
+            kwargs["extra_body"] = extra_body
         resp = client.chat.completions.create(**kwargs)
         text = resp.choices[0].message.content or ""
         if not text.strip():
             raise RuntimeError(f"Empty JSON response from {model}")
         return _parse_json_object(text)
+
+    def _stage_start_blocks(self, stage_start_front: bytes | None) -> list[dict[str, Any]]:
+        if stage_start_front is None:
+            return []
+        ref_bytes = overlay_region_grid(stage_start_front) if self.use_grid_overlay else stage_start_front
+        return [
+            {
+                "type": "text",
+                "text": "Reference camera: stage_start_front (front view captured when this stage began; compare against current front to verify actual state change):",
+            },
+            {"type": "image_url", "image_url": {"url": _jpeg_data_url(ref_bytes)}},
+        ]
 
     def _image_blocks(
         self,
@@ -110,7 +132,7 @@ class DualOpenAISystem2Agent(BaseSystem2Agent):
     ) -> list[dict[str, Any]]:
         front_bytes = overlay_region_grid(images["front"]) if self.use_grid_overlay else images["front"]
         blocks: list[dict[str, Any]] = [
-            {"type": "text", "text": "Camera: front (head view; yellow lines divide LEFT / CENTER / RIGHT):"},
+            {"type": "text", "text": "Camera: current front (head view; yellow lines divide LEFT / CENTER / RIGHT):"},
             {"type": "image_url", "image_url": {"url": _jpeg_data_url(front_bytes)}},
             {"type": "text", "text": "Camera: left_wrist:"},
             {"type": "image_url", "image_url": {"url": _jpeg_data_url(images["left_wrist"])}},
@@ -156,7 +178,7 @@ class DualOpenAISystem2Agent(BaseSystem2Agent):
             "Rules:\n"
             "1. Carefully apply `blackboard.learned_experience` (lessons, proven instructions, and avoid_pitfalls) from prior runs.\n"
             "2. Ground abstract goals into visible color/shape/position anchors.\n"
-            "3. When `mode == 'substep_done'`, check the live images carefully: if the ENTIRE current stage goal is finished, "
+            "3. When `mode == 'substep_done'`, compare `stage_start_front` (if provided) with the live current 3 views carefully: if the ENTIRE current stage goal is finished, "
             "advance `next_stage_id` to the next needed stage (or set `task_completed: true` if all stages are done). "
             "If only a micro-substep finished (e.g., object lifted but not yet placed), keep `next_stage_id` on the current stage and issue the next natural sub-instruction.\n"
             "4. Set `active_arm` to \"left\", \"right\", or \"both\" for logging and arm-assignment clarity (WALL-OSS retains full natural bimanual control).\n"
@@ -188,8 +210,15 @@ class DualOpenAISystem2Agent(BaseSystem2Agent):
             "blackboard": blackboard.to_prompt_summary(),
             "proprio": proprio,
         }
-        content = [{"type": "text", "text": json.dumps(context, ensure_ascii=False)}, *self._image_blocks(images)]
-        out = self._call_json(self.planner_client, self.planner_model, system_prompt, content)
+        start_blocks = self._stage_start_blocks(blackboard.stage_start_front if mode != "init" else None)
+        content = [*start_blocks, {"type": "text", "text": json.dumps(context, ensure_ascii=False)}, *self._image_blocks(images)]
+        out = self._call_json(
+            self.planner_client,
+            self.planner_model,
+            system_prompt,
+            content,
+            reasoning_effort=self.planner_reasoning_effort,
+        )
 
         # Optional 1-shot AMP1 crop_zoom
         crop_req = out.get("request_crop")
@@ -199,10 +228,17 @@ class DualOpenAISystem2Agent(BaseSystem2Agent):
                 zoomed = crop_zoom_jpeg(images[cam], crop_req["box"])
                 followup = {**context, "crop_fulfilled": crop_req, "note": "Finalize plan with zoomed crop; set request_crop=null."}
                 content2 = [
+                    *start_blocks,
                     {"type": "text", "text": json.dumps(followup, ensure_ascii=False)},
                     *self._image_blocks(images, extra_crop=(f"{cam} {crop_req['box']}", zoomed)),
                 ]
-                out = self._call_json(self.planner_client, self.planner_model, system_prompt, content2)
+                out = self._call_json(
+                    self.planner_client,
+                    self.planner_model,
+                    system_prompt,
+                    content2,
+                    reasoning_effort=self.planner_reasoning_effort,
+                )
 
         mem_patch = out.get("world_memory_patch") if isinstance(out.get("world_memory_patch"), dict) else {}
         vla_instr = str(out.get("vla_instruction") or "").strip()
@@ -248,7 +284,7 @@ class DualOpenAISystem2Agent(BaseSystem2Agent):
     ) -> VerifyDecision:
         system_prompt = (
             "You are a fast, strict visual option-termination verifier (DeepSeek-Flash) for a robot manipulation step.\n"
-            "Compare the 3 camera views and robot proprio against `active_option.post_condition`.\n"
+            "Compare `stage_start_front` (if provided) against the current 3 camera views and robot proprio to judge `active_option.post_condition`.\n"
             "Rules:\n"
             "- Output `completed` ONLY when `post_condition` is clearly satisfied.\n"
             "- Output `in_progress` if the robot is still approaching, grasping, lifting, or pouring normally.\n"
@@ -276,13 +312,20 @@ class DualOpenAISystem2Agent(BaseSystem2Agent):
             "world_memory": blackboard.world_memory,
             "proprio": proprio,
         }
-        content = [{"type": "text", "text": json.dumps(context, ensure_ascii=False)}, *self._image_blocks(images)]
+        # Put stage_start_front before per-chunk dynamic JSON so DeepSeek prefix cache hits across heartbeats
+        content = [
+            *self._stage_start_blocks(blackboard.stage_start_front),
+            {"type": "text", "text": json.dumps(context, ensure_ascii=False)},
+            *self._image_blocks(images),
+        ]
+        extra_body = {"thinking": {"type": "disabled"}} if self.verifier_disable_thinking else None
         out = self._call_json(
             self.verifier_client,
             self.verifier_model,
             system_prompt,
             content,
             temperature=0.1,
+            extra_body=extra_body,
         )
         status = str(out.get("status", "in_progress")).strip()
         if status not in ("in_progress", "completed", "failed", "disturbed"):
@@ -343,6 +386,8 @@ class DualOpenAISystem2Agent(BaseSystem2Agent):
 def build_dual_openai_agent_from_env(
     planner_model: str = "gpt-6.2-astra",
     verifier_model: str = "deepseek-flash",
+    planner_reasoning_effort: str | None = None,
+    verifier_disable_thinking: bool = True,
     use_grid_overlay: bool = True,
     allow_crop_zoom: bool = True,
 ) -> DualOpenAISystem2Agent:
@@ -350,6 +395,11 @@ def build_dual_openai_agent_from_env(
     gpt_key = _read_key_or_file("OPENAI_API_KEY", repo_root / "gptapi.txt")
     ds_key = _read_key_or_file("DEEPSEEK_API_KEY", repo_root / "dsapi.txt")
     planner_proxy = os.environ.get("OPENAI_PROXY", os.environ.get("HTTPS_PROXY", "http://127.0.0.1:7897")).strip() or None
+    effort = (
+        planner_reasoning_effort
+        if planner_reasoning_effort is not None
+        else (os.environ.get("OPENAI_PLANNER_REASONING_EFFORT", "xhigh").strip() or None)
+    )
     return DualOpenAISystem2Agent(
         planner_api_key=gpt_key,
         verifier_api_key=ds_key,
@@ -359,6 +409,8 @@ def build_dual_openai_agent_from_env(
         verifier_base_url=os.environ.get("DEEPSEEK_BASE_URL", "https://api.deepseek.com"),
         planner_proxy=planner_proxy,
         verifier_proxy=None,
+        planner_reasoning_effort=effort,
+        verifier_disable_thinking=verifier_disable_thinking,
         use_grid_overlay=use_grid_overlay,
         allow_crop_zoom=allow_crop_zoom,
     )

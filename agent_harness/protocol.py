@@ -209,7 +209,8 @@ class ProprioWatchdog:
             )
         self.prev_positions = curr_pos
 
-        if pos_delta < self.cfg.stall_pos_delta_m:
+        stall_pos_thresh = self.cfg.stall_pos_delta_m * (0.4 if is_rtc else 1.0)
+        if pos_delta < stall_pos_thresh:
             self.stall_streak += 1
         else:
             self.stall_streak = 0
@@ -239,9 +240,10 @@ class ProprioWatchdog:
             return WatchdogSignal(False, "warmup", tud, pos_delta, cur_max)
 
         tud_thresh = self.cfg.tud_threshold_rtc if is_rtc else self.cfg.tud_threshold_sync
+        stall_win = self.cfg.stall_window_chunks * (2 if is_rtc else 1)
         if current_spike:
             return WatchdogSignal(True, "current_spike", tud, pos_delta, cur_max)
-        if self.stall_streak >= self.cfg.stall_window_chunks:
+        if self.stall_streak >= stall_win:
             return WatchdogSignal(True, "stalled", tud, pos_delta, cur_max)
         if tud >= tud_thresh:
             return WatchdogSignal(True, "tud_dispersion", tud, pos_delta, cur_max)

@@ -68,6 +68,7 @@ class Blackboard:
     retries_in_stage: int = 0
     confirm_streak: int = 0
     done: bool = False
+    stage_start_front: bytes | None = field(default=None, repr=False)
     started_at: float = field(default_factory=time.monotonic)
 
     def __post_init__(self) -> None:
@@ -128,6 +129,7 @@ class Blackboard:
         self.current_instruction = (next_instruction or stage.default_instruction(self.lang)).strip()
         self.current_post_condition = (next_post_condition or stage.post_condition).strip()
         self.active_arm = stage.active_arm
+        self.stage_start_front = None
         self.epoch += 1
         return False
 
@@ -155,6 +157,7 @@ class Blackboard:
         self.current_instruction = (instruction or stage.default_instruction(self.lang)).strip()
         self.current_post_condition = (post_condition or stage.post_condition).strip()
         self.active_arm = active_arm if active_arm in ("left", "right", "both") else stage.active_arm
+        self.stage_start_front = None
         self.epoch += 1
 
     def to_prompt_summary(self) -> dict[str, Any]:
