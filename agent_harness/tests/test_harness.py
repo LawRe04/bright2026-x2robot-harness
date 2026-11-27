@@ -47,7 +47,7 @@ def make_observation(
 ) -> dict:
     img_val = base64.b64encode(jpeg_bytes).decode("ascii") if use_base64 else jpeg_bytes
     req = {
-        "embodiment": "quanta_x1_pro/gripper-g",
+        "embodiment": "teletwin_desktop/gripper-g",
         "normalization": "provided",
         "instruction": "placeholder",
         "observation": {
@@ -81,7 +81,7 @@ def make_wallx_reply(delta_x: float = 0.01) -> dict:
     steps = np.linspace(0.0, delta_x, 32)
     pos = np.stack([0.35 + steps, np.full(32, 0.2), np.full(32, 0.4)], axis=-1)
     return {
-        "embodiment": "quanta_x1_pro/gripper-g",
+        "embodiment": "teletwin_desktop/gripper-g",
         "actions": {
             arm: {
                 "position": pos.copy(),

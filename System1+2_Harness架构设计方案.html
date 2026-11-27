@@ -313,30 +313,30 @@
 
       <div class="grid-2">
         <div class="card" style="display:flex;flex-direction:column">
-          <div class="flex-between" style="margin-bottom:8px"><h3>命令 1：机器人连本机 Harness（Sync · 仅双臂）</h3><button class="btn-sm copy-btn" data-target="cmd-sync">复制</button></div>
-          <pre><code id="cmd-sync">docker exec -it ex001_client-robot_client-1 bash
+          <div class="flex-between" style="margin-bottom:8px"><h3>命令 1：机器人连本机 Harness（TT-RTC 异步 · 默认推荐）</h3><button class="btn-sm copy-btn" data-target="cmd-rtc">复制</button></div>
+          <pre><code id="cmd-rtc">docker exec -it ex001_client-robot_client-1 bash
 
 bash /opt/xr/bot/x2robot_client/share/x2robot_client/scripts/start_ex001.sh \
   --attach \
   --model-address ws://&lt;本机局域网IP&gt;:8001 \
-  --infer-type sync \
-  --instruction "task_managed_by_harness" \
-  --embodiment quanta_x1_pro/gripper-g \
-  --return-body '{"car_pose":false,"head_pose":false,"lift":false}' \
-  --infer-params '{"action_horizon":32,"control_dt":0.005,"interpolate_multiplier":8,"async_params":{"api_schema":"public_v2","normalization":"provided","algorithm":"sync"}}' \
-  --home-on-stop</code></pre>
-        </div>
-        <div class="card" style="display:flex;flex-direction:column">
-          <div class="flex-between" style="margin-bottom:8px"><h3>命令 2：机器人连本机 Harness（TT-RTC 异步 · 仅双臂）</h3><button class="btn-sm copy-btn" data-target="cmd-rtc">复制</button></div>
-          <pre><code id="cmd-rtc">bash /opt/xr/bot/x2robot_client/share/x2robot_client/scripts/start_ex001.sh \
-  --attach \
-  --model-address ws://&lt;本机局域网IP&gt;:8001 \
   --infer-type async \
   --instruction "task_managed_by_harness" \
-  --embodiment quanta_x1_pro/gripper-g \
+  --embodiment teletwin_desktop/gripper-g \
   --camera-resize-width 448 \
   --return-body '{"car_pose":false,"head_pose":false,"lift":false}' \
   --infer-params '{"action_horizon":32,"control_dt":0.005,"interpolate_multiplier":8,"async_params":{"api_schema":"public_v2","normalization":"provided","algorithm":"training_time_rtc"}}' \
+  --home-on-stop</code></pre>
+        </div>
+        <div class="card" style="display:flex;flex-direction:column">
+          <div class="flex-between" style="margin-bottom:8px"><h3>命令 2：机器人连本机 Harness（Sync 同步 · 备选）</h3><button class="btn-sm copy-btn" data-target="cmd-sync">复制</button></div>
+          <pre><code id="cmd-sync">bash /opt/xr/bot/x2robot_client/share/x2robot_client/scripts/start_ex001.sh \
+  --attach \
+  --model-address ws://&lt;本机局域网IP&gt;:8001 \
+  --infer-type sync \
+  --instruction "task_managed_by_harness" \
+  --embodiment teletwin_desktop/gripper-g \
+  --return-body '{"car_pose":false,"head_pose":false,"lift":false}' \
+  --infer-params '{"action_horizon":32,"control_dt":0.005,"interpolate_multiplier":8,"async_params":{"api_schema":"public_v2","normalization":"provided","algorithm":"sync"}}' \
   --home-on-stop</code></pre>
         </div>
         <div class="card" style="display:flex;flex-direction:column">

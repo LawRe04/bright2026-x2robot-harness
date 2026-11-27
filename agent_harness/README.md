@@ -85,21 +85,7 @@ ssh xr@10.230.24.19
 docker exec -it ex001_client-robot_client-1 bash
 ```
 
-**方式 A：Sync 同步模式（推荐起步，仅双臂）**
-
-```bash
-bash /opt/xr/bot/x2robot_client/share/x2robot_client/scripts/start_ex001.sh \
-  --attach \
-  --model-address ws://10.230.24.107:8001 \
-  --infer-type sync \
-  --instruction "task_managed_by_harness" \
-  --embodiment quanta_x1_pro/gripper-g \
-  --return-body '{"car_pose":false,"head_pose":false,"lift":false}' \
-  --infer-params '{"action_horizon":32,"control_dt":0.005,"interpolate_multiplier":8,"async_params":{"api_schema":"public_v2","normalization":"provided","algorithm":"sync"}}' \
-  --home-on-stop
-```
-
-**方式 B：TT-RTC 异步流畅模式（进阶提速，仅双臂）**
+**方式 A：TT-RTC 异步模式（默认推荐，仅双臂）**
 
 ```bash
 bash /opt/xr/bot/x2robot_client/share/x2robot_client/scripts/start_ex001.sh \
@@ -107,10 +93,24 @@ bash /opt/xr/bot/x2robot_client/share/x2robot_client/scripts/start_ex001.sh \
   --model-address ws://10.230.24.107:8001 \
   --infer-type async \
   --instruction "task_managed_by_harness" \
-  --embodiment quanta_x1_pro/gripper-g \
+  --embodiment teletwin_desktop/gripper-g \
   --camera-resize-width 448 \
   --return-body '{"car_pose":false,"head_pose":false,"lift":false}' \
   --infer-params '{"action_horizon":32,"control_dt":0.005,"interpolate_multiplier":8,"async_params":{"api_schema":"public_v2","normalization":"provided","algorithm":"training_time_rtc"}}' \
+  --home-on-stop
+```
+
+**方式 B：Sync 同步模式（备选，仅双臂）**
+
+```bash
+bash /opt/xr/bot/x2robot_client/share/x2robot_client/scripts/start_ex001.sh \
+  --attach \
+  --model-address ws://10.230.24.107:8001 \
+  --infer-type sync \
+  --instruction "task_managed_by_harness" \
+  --embodiment teletwin_desktop/gripper-g \
+  --return-body '{"car_pose":false,"head_pose":false,"lift":false}' \
+  --infer-params '{"action_horizon":32,"control_dt":0.005,"interpolate_multiplier":8,"async_params":{"api_schema":"public_v2","normalization":"provided","algorithm":"sync"}}' \
   --home-on-stop
 ```
 
