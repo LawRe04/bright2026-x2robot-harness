@@ -1,0 +1,507 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>System 1 + System 2 Harness 架构设计方案 v2（2026 前沿 · 纯终端版）</title>
+  <style>
+    :root {
+      --bg: #f6f8fb; --card: #ffffff; --border: #dfe5ef; --fg: #182230; --muted: #5a6779;
+      --primary: #2563eb; --primary-fg: #ffffff; --success: #15803d; --warning: #b45309;
+      --error: #dc2626; --code-bg: #f1f5f9;
+    }
+    [data-theme="dark"] {
+      --bg: #0f172a; --card: #1e293b; --border: #334155; --fg: #f1f5f9; --muted: #94a3b8;
+      --primary: #60a5fa; --primary-fg: #0b1220; --success: #4ade80; --warning: #fbbf24;
+      --error: #f87171; --code-bg: #0b1220;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--bg); color: var(--fg); font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif; font-size: 14px; line-height: 1.55; }
+    .container { max-width: 1120px; margin: 0 auto; padding: 0 16px; }
+    header { position: sticky; top: 0; z-index: 30; background: var(--bg); border-bottom: 1px solid var(--border); padding: 12px 0; }
+    .flex-between { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+    .flex-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .badge { display: inline-block; padding: 2px 8px; border-radius: 6px; background: var(--primary); color: var(--primary-fg); font-size: 12px; font-weight: 700; }
+    .badge-warn { display: inline-block; padding: 2px 8px; border-radius: 6px; border: 1px solid var(--warning); background: var(--card); color: var(--warning); font-size: 12px; font-weight: 700; }
+    .tag { display: inline-block; padding: 2px 7px; border-radius: 6px; border: 1px solid var(--border); background: var(--bg); font-size: 11px; color: var(--muted); }
+    h1 { font-size: 18px; margin: 0; }
+    h2 { font-size: 15px; margin: 0 0 10px 0; }
+    h3 { font-size: 13px; margin: 0; }
+    .muted { color: var(--muted); font-size: 12px; }
+    .nav { display: flex; gap: 8px; margin-top: 12px; overflow-x: auto; padding-bottom: 2px; }
+    .tab-btn, .btn-sm { padding: 6px 12px; border-radius: 8px; border: 1px solid var(--border); background: var(--card); color: var(--fg); font-size: 12px; font-weight: 600; cursor: pointer; white-space: nowrap; }
+    .tab-btn.active, .btn-sm.active { background: var(--primary); color: var(--primary-fg); border-color: var(--primary); }
+    .btn-sm { padding: 4px 10px; background: var(--bg); font-weight: 500; }
+    main { padding: 20px 0 40px; }
+    .stack > * + * { margin-top: 18px; }
+    .stack-sm > * + * { margin-top: 10px; }
+    .hidden { display: none !important; }
+    .card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 16px; }
+    .card-primary { border: 2px solid var(--primary); }
+    .card-warn { border: 2px solid var(--warning); }
+    .subcard { background: var(--bg); border: 1px solid var(--border); border-radius: 8px; padding: 12px; }
+    .grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+    .grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+    @media (max-width: 860px) { .grid-2, .grid-3 { grid-template-columns: 1fr; } }
+    table { width: 100%; border-collapse: collapse; font-size: 12px; }
+    th, td { text-align: left; padding: 8px 10px 8px 0; border-bottom: 1px solid var(--border); vertical-align: top; }
+    th { color: var(--muted); font-weight: 600; }
+    .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; }
+    code { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; background: var(--code-bg); padding: 1px 5px; border-radius: 4px; font-size: 12px; }
+    pre { margin: 0; padding: 12px; border-radius: 8px; background: var(--code-bg); border: 1px solid var(--border); overflow-x: auto; flex: 1; }
+    pre code { background: transparent; padding: 0; line-height: 1.55; }
+    ul { margin: 0; padding-left: 18px; }
+    ul li + li { margin-top: 4px; }
+    label.chk { display: flex; align-items: flex-start; gap: 8px; cursor: pointer; font-size: 12px; }
+    label.chk input { margin-top: 3px; accent-color: var(--primary); }
+    input[type="range"] { width: 100%; accent-color: var(--primary); cursor: pointer; }
+    .c-primary { color: var(--primary); } .c-success { color: var(--success); } .c-warning { color: var(--warning); } .c-error { color: var(--error); }
+    .progress-wrap { width: 68px; height: 6px; border-radius: 99px; background: var(--border); overflow: hidden; }
+    .progress-fill { height: 100%; background: var(--success); transition: width 0.25s ease; }
+    .bar-wrap { position: relative; width: 100%; height: 20px; border-radius: 6px; background: var(--card); border: 1px solid var(--border); overflow: hidden; display: flex; }
+    .bar-seg { height: 100%; transition: width 0.25s ease; }
+    .bar-cap { position: absolute; top: 0; bottom: 0; border-left: 2px dashed var(--error); }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="container">
+      <div class="flex-between">
+        <div>
+          <div class="flex-row">
+            <span class="badge">v2 · 纯终端适配版</span>
+            <span class="badge-warn">无 WebUI · 仅终端启动</span>
+            <h1>System 1 + System 2 具身 Harness 架构设计方案</h1>
+          </div>
+          <div class="muted" style="margin-top:4px">System 1：WALL-OSS 1.0 API（Sync / TT-RTC）｜ System 2：Gemini 4 Argon / 前沿 VLM ｜ 2026 前沿参考</div>
+        </div>
+        <div class="flex-row">
+          <div class="card" style="padding:6px 12px;display:flex;align-items:center;gap:8px;font-size:12px">
+            <span class="muted">终端进度</span><span id="cli-progress-text" class="mono" style="font-weight:700">0/10</span>
+            <div class="progress-wrap"><div id="cli-progress-bar" class="progress-fill" style="width:0%"></div></div>
+          </div>
+          <button id="theme-toggle" class="btn-sm">深色/浅色</button>
+        </div>
+      </div>
+
+      <nav class="nav" role="tablist">
+        <button class="tab-btn active" data-tab="methods">1. 2026 前沿参考方法</button>
+        <button class="tab-btn" data-tab="blueprint">2. 推荐架构详图与机制</button>
+        <button class="tab-btn" data-tab="cli">3. 纯终端 5 阶段路线与命令</button>
+        <button class="tab-btn" data-tab="latency">4. 8 分钟时间预算模拟器</button>
+        <button class="tab-btn" data-tab="demos">5. D1–D5 映射与拍板清单</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- TAB 1 -->
+    <section id="tab-methods" class="tab-panel stack">
+      <div class="card stack-sm">
+        <div class="c-primary" style="font-size:12px;font-weight:700">定位结论：吸取 2026 最新双系统成果，解决纯 Agent (AMP1) 超时与冻结 VLA 短视难题</div>
+        <div>2026 年底具身智能已经从早期“简单固定轮询”演进到了 <strong>自适应触发（TUD）</strong>、<strong>结构化摘要记忆（Hi-VLA）</strong>、<strong>冻结 VLA 外挂对比记忆（RoboHarness）</strong> 和 <strong>Actor–Reflector 闭环（Embodied-Harness）</strong>。我们把这些 2026 年最新成果直接融合进本队 Harness：不改 WALL-OSS 1.0 权重、稳守 8 分钟红线，并榨干 Gemini 4 Argon 的语义与推理优势。</div>
+      </div>
+
+      <div>
+        <h2>2026 年 6 项最具影响力的双系统 / Harness 参考方法（可直接落地）</h2>
+        <div class="grid-3" style="font-size:12px">
+          <div class="card card-primary stack-sm">
+            <div class="flex-between"><strong class="c-primary">1. TUD · 预测不确定性触发</strong><span class="badge">NeurIPS 2026</span></div>
+            <div class="muted mono">KAIST (2026.10) · Dual-System VLA</div>
+            <div class="muted">计算底层 VLA 连续两轮动作块重叠槽的<strong>跨步离散度</strong>，零额外模型、零标注。真机减少 <strong>75%</strong> 的 System 2 调用且成功率更高。</div>
+            <div class="subcard"><strong class="c-primary">落地：</strong>15 行 NumPy 算 WALL-OSS 重叠段 L2 分歧，稳则跳过 Argon，分歧/犹豫立刻唤醒！</div>
+          </div>
+
+          <div class="card stack-sm">
+            <div class="flex-between"><strong class="c-primary">2. Hi-VLA 系统研究</strong><span class="tag">arXiv:2606.10267</span></div>
+            <div class="muted mono">DeepMind / Stanford / UW (2026.06)</div>
+            <div class="muted">发现堆原始历史帧（Raw Memory）对 VLM 几乎无增益，必须做<strong>结构化摘要记忆</strong>，且子目标接口与跨轮反思是核心。</div>
+            <div class="subcard"><strong>落地：</strong>发给 Argon 只传当前三路关键帧 + 精炼 JSON 状态摘要，提速 2–3 倍。</div>
+          </div>
+
+          <div class="card stack-sm">
+            <div class="flex-between"><strong class="c-primary">3. RoboHarness 系列</strong><span class="tag">2603 / 2607 / 2610</span></div>
+            <div class="muted mono">2026 代表作（含华为诺亚等）</div>
+            <div class="muted"><code>2603.24060</code> 为<strong>冻结 VLA</strong> 外挂“成功+失败”对比双记忆修复 OOD；<code>2610.14018</code> 加视觉几何控制面板提升空间定位。</div>
+            <div class="subcard"><strong>落地：</strong>在给 Argon 的图上叠加 Left/Center/Right 标线，把 A 榜相似物雷区写成失败教训库。</div>
+          </div>
+
+          <div class="card stack-sm">
+            <div class="flex-between"><strong class="c-primary">4. Embodied-Harness</strong><span class="tag">2026 下半年</span></div>
+            <div class="muted mono">EmbodiedRSI / Embo-Harness (2611.31201)</div>
+            <div class="muted"><strong>Actor–Reflector</strong> 闭环：离线 Reflector 读失败日志和截图，产出可复用的操作守则与 Prompt 补丁，免微调持续提分。</div>
+            <div class="subcard"><strong>落地：</strong>完美适配 A 榜无限自测，每轮跑完直接用黑匣子日志迭代子指令词典。</div>
+          </div>
+
+          <div class="card stack-sm">
+            <div class="flex-between"><strong class="c-primary">5. TT-RTC / FutureRTC</strong><span class="tag">WALLX 原生内置</span></div>
+            <div class="muted mono">Training-Time RTC (2025–2026)</div>
+            <div class="muted">“边动边想”：每轮下发 6 帧（~0.2s）并发请求下一轮，<code>prev_action_chunk</code> 无缝衔接，消除同步停顿。</div>
+            <div class="subcard"><strong>落地：</strong>终端 <code>start_ex001.sh --infer-type async</code> 直接启用，Harness 原生兼容透传。</div>
+          </div>
+
+          <div class="card stack-sm">
+            <div class="flex-between"><strong class="c-primary">6. AMP1 vs WALL-OSS 1.0</strong><span class="tag">2026.11 对照</span></div>
+            <div class="muted mono">Apple 2611.09892 / X Square XR Harness</div>
+            <div class="muted">AMP1+Argon 证明前沿 VLM 认知极强但单次耗时 ~280s；WALL-OSS 1.0 原生 VLA 扛住高频运动。</div>
+            <div class="subcard"><strong>落地：</strong>Argon 的大脑（AMP1 级认知）+ WALL-OSS 1.0 的小脑（高频双臂执行）。</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card" style="overflow-x:auto">
+        <h2>路线对比：纯 VLA vs 纯 Agent (AMP1) vs 旧式固定轮询 vs 本方案</h2>
+        <table style="min-width:680px">
+          <thead><tr><th>维度</th><th>纯 System 1</th><th>纯 Agent (AMP1)</th><th>旧式固定轮询</th><th class="c-primary">★ TUD + 异步 FSM + Argon</th></tr></thead>
+          <tbody>
+            <tr><td><strong>8 分钟余量</strong></td><td class="c-success">极快</td><td class="c-error">极易超时</td><td class="c-warning">周期停顿</td><td class="c-success"><strong>极宽裕（砍掉 ~75% 冗余调用）</strong></td></tr>
+            <tr><td><strong>D2 记忆 / D4 规则</strong></td><td class="c-error">无记忆、易违规</td><td class="c-success">强</td><td class="c-warning">易飘移</td><td class="c-success"><strong>结构化记忆 + 确定性求解 0 违规</strong></td></tr>
+            <tr><td><strong>Case 5/6 抗干扰</strong></td><td class="c-warning">易死循环</td><td class="c-warning">准但慢</td><td class="c-warning">发现慢</td><td class="c-success"><strong>TUD 离散度 + 电流即时唤醒修复</strong></td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- TAB 2 -->
+    <section id="tab-blueprint" class="tab-panel hidden stack">
+      <div class="card">
+        <div class="flex-between" style="margin-bottom:8px">
+          <h2 style="margin:0">推荐架构详图（v2：TUD 触发 + Hi-VLA 结构化记忆 + 纯终端接入）</h2>
+          <span class="muted">快通道零阻塞 · 兼容 raw JPEG bytes & TT-RTC · 离线 Reflector</span>
+        </div>
+        <div style="overflow-x:auto">
+          <svg viewBox="0 0 960 430" style="width:100%;min-width:740px;height:auto" xmlns="http://www.w3.org/2000/svg">
+            <defs>
+              <marker id="arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 1 L 10 5 L 0 9 z" fill="var(--muted)" /></marker>
+              <marker id="arr-p" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 1 L 10 5 L 0 9 z" fill="var(--primary)" /></marker>
+              <marker id="arr-s" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 1 L 10 5 L 0 9 z" fill="var(--success)" /></marker>
+              <marker id="arr-w" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 1 L 10 5 L 0 9 z" fill="var(--warning)" /></marker>
+            </defs>
+            <rect x="10" y="10" width="940" height="122" rx="14" fill="var(--bg)" stroke="var(--primary)" stroke-width="1.5" stroke-dasharray="6 4"/>
+            <text x="26" y="30" fill="var(--primary)" font-size="11" font-weight="700">FAST LOOP · 纯终端实时主通道（0 阻塞等待 VLM · 原生兼容 raw JPEG bytes 与 TT-RTC）</text>
+            <rect x="26" y="42" width="195" height="76" rx="10" fill="var(--card)" stroke="var(--border)" stroke-width="1.5"/>
+            <text x="123" y="64" text-anchor="middle" fill="var(--fg)" font-size="12" font-weight="700">终端 Client (start_ex001.sh)</text>
+            <text x="123" y="82" text-anchor="middle" fill="var(--muted)" font-size="10.5">--attach + --return-body 锁双臂</text>
+            <text x="123" y="99" text-anchor="middle" fill="var(--muted)" font-size="10.5">默认发 raw JPEG bytes + 关节电流</text>
+            <rect x="290" y="42" width="335" height="76" rx="10" fill="var(--card)" stroke="var(--primary)" stroke-width="2"/>
+            <text x="457" y="64" text-anchor="middle" fill="var(--primary)" font-size="12" font-weight="700">本机 Harness WS 中继 (Fast Relay)</text>
+            <text x="457" y="82" text-anchor="middle" fill="var(--fg)" font-size="10.5">1. 原样保留 bytes/RTC，缓存观测与动作块</text>
+            <text x="457" y="99" text-anchor="middle" fill="var(--fg)" font-size="10.5">2. 毫秒级读黑板 current_subgoal 替换 instruction</text>
+            <rect x="705" y="42" width="228" height="76" rx="10" fill="var(--card)" stroke="var(--border)" stroke-width="1.5"/>
+            <text x="819" y="64" text-anchor="middle" fill="var(--fg)" font-size="12" font-weight="700">System 1：WALL-OSS 1.0 API</text>
+            <text x="819" y="82" text-anchor="middle" fill="var(--muted)" font-size="10.5">Sync（起步）或 TT-RTC（6帧/0.2s）</text>
+            <text x="819" y="99" text-anchor="middle" fill="var(--muted)" font-size="10.5">输出双臂 32 帧连续轨迹</text>
+            <line x1="221" y1="68" x2="286" y2="68" stroke="var(--primary)" stroke-width="1.8" marker-end="url(#arr-p)"/>
+            <line x1="290" y1="94" x2="225" y2="94" stroke="var(--primary)" stroke-width="1.8" marker-end="url(#arr-p)"/>
+            <line x1="625" y1="68" x2="701" y2="68" stroke="var(--primary)" stroke-width="1.8" marker-end="url(#arr-p)"/>
+            <line x1="705" y1="94" x2="629" y2="94" stroke="var(--primary)" stroke-width="1.8" marker-end="url(#arr-p)"/>
+
+            <rect x="10" y="150" width="940" height="114" rx="14" fill="var(--bg)" stroke="var(--warning)" stroke-width="1.5"/>
+            <text x="26" y="170" fill="var(--warning)" font-size="11" font-weight="700">HARNESS 确定性中枢（本地 Python · 0ms 级 · TUD 触发 + 电流看门狗 + Hi-VLA 摘要记忆）</text>
+            <rect x="26" y="180" width="290" height="72" rx="10" fill="var(--card)" stroke="var(--primary)" stroke-width="1.8"/>
+            <text x="171" y="199" text-anchor="middle" fill="var(--primary)" font-size="11.5" font-weight="700">TUD 自适应触发器 + 电流看门狗</text>
+            <text x="171" y="216" text-anchor="middle" fill="var(--muted)" font-size="10">• 算相邻两轮 32 帧动作重叠区 L2 离散度</text>
+            <text x="171" y="231" text-anchor="middle" fill="var(--muted)" font-size="10">• 盯 extra_state 电流突变 / 末端停滞</text>
+            <text x="171" y="245" text-anchor="middle" fill="var(--fg)" font-size="10">→ 仅在分歧/异常/阶段末唤醒 System 2</text>
+            <rect x="336" y="180" width="286" height="72" rx="10" fill="var(--card)" stroke="var(--warning)" stroke-width="1.8"/>
+            <text x="479" y="199" text-anchor="middle" fill="var(--warning)" font-size="11.5" font-weight="700">结构化记忆黑板 (Hi-VLA Summary)</text>
+            <text x="479" y="216" text-anchor="middle" fill="var(--muted)" font-size="10">• current_subgoal + epoch 防过期覆盖</text>
+            <text x="479" y="231" text-anchor="middle" fill="var(--muted)" font-size="10">• 结构化摘要（D2 槽位 / D4 盘序 / 相似物）</text>
+            <text x="479" y="245" text-anchor="middle" fill="var(--fg)" font-size="10">• 对比经验补丁（A 榜 Reflector 教训）</text>
+            <rect x="642" y="180" width="291" height="72" rx="10" fill="var(--card)" stroke="var(--border)" stroke-width="1.5"/>
+            <text x="787" y="199" text-anchor="middle" fill="var(--fg)" font-size="11.5" font-weight="700">任务 FSM & 本地 CLI 控制台</text>
+            <text x="787" y="216" text-anchor="middle" fill="var(--muted)" font-size="10">• 接管无 WebUI 后的 --demo / --case 选择</text>
+            <text x="787" y="231" text-anchor="middle" fill="var(--muted)" font-size="10">• 双确认防抖 + 汉诺塔硬规则 + 回退节点</text>
+            <text x="787" y="245" text-anchor="middle" fill="var(--fg)" font-size="10">• 写本地黑匣子 JSONL + 关键帧</text>
+
+            <rect x="10" y="282" width="940" height="136" rx="14" fill="var(--bg)" stroke="var(--success)" stroke-width="1.5" stroke-dasharray="6 4"/>
+            <text x="26" y="302" fill="var(--success)" font-size="11" font-weight="700">SLOW LOOP · System 2 分层异步认知 + 离线 Reflector</text>
+            <rect x="26" y="314" width="295" height="90" rx="10" fill="var(--card)" stroke="var(--success)" stroke-width="1.8"/>
+            <text x="173" y="334" text-anchor="middle" fill="var(--success)" font-size="12" font-weight="700">Fast Verifier（快视觉校验）</text>
+            <text x="173" y="352" text-anchor="middle" fill="var(--muted)" font-size="10.5">快 VLM 或 Argon 低思考档（1–1.8s）</text>
+            <text x="173" y="369" text-anchor="middle" fill="var(--fg)" font-size="10.5">输入：叠加方位标线的当前图 + JSON 摘要</text>
+            <text x="173" y="386" text-anchor="middle" fill="var(--fg)" font-size="10.5">输出：phase_done / holding / anomaly</text>
+            <rect x="340" y="314" width="320" height="90" rx="10" fill="var(--card)" stroke="var(--primary)" stroke-width="1.8"/>
+            <text x="500" y="334" text-anchor="middle" fill="var(--primary)" font-size="12" font-weight="700">Deep Reasoner（Gemini 4 Argon）</text>
+            <text x="500" y="352" text-anchor="middle" fill="var(--muted)" font-size="10.5">按需唤醒：开局建图 ｜ TUD 高分歧 ｜ 修复</text>
+            <text x="500" y="369" text-anchor="middle" fill="var(--fg)" font-size="10.5">职责：OCR 读瓶签、排雷相似物、记遮挡槽位</text>
+            <text x="500" y="386" text-anchor="middle" fill="var(--fg)" font-size="10.5">输出：记忆补丁 + 短英文原子指令</text>
+            <rect x="679" y="314" width="254" height="90" rx="10" fill="var(--card)" stroke="var(--border)" stroke-width="1.5"/>
+            <text x="806" y="334" text-anchor="middle" fill="var(--fg)" font-size="12" font-weight="700">Offline Reflector（赛前复盘）</text>
+            <text x="806" y="352" text-anchor="middle" fill="var(--muted)" font-size="10.5">Embodied-Harness 思路（不占 8 分钟）</text>
+            <text x="806" y="369" text-anchor="middle" fill="var(--fg)" font-size="10.5">A 榜每轮结束后读黑匣子失败日志</text>
+            <text x="806" y="386" text-anchor="middle" fill="var(--fg)" font-size="10.5">提炼子指令词典与失败教训补丁</text>
+
+            <line x1="360" y1="118" x2="180" y2="178" stroke="var(--muted)" stroke-width="1.4" marker-end="url(#arr)"/>
+            <line x1="457" y1="180" x2="457" y2="122" stroke="var(--warning)" stroke-width="1.8" marker-end="url(#arr-w)"/>
+            <line x1="550" y1="118" x2="550" y2="178" stroke="var(--muted)" stroke-width="1.4" marker-end="url(#arr)"/>
+            <line x1="170" y1="252" x2="170" y2="310" stroke="var(--success)" stroke-width="1.6" marker-end="url(#arr-s)"/>
+            <line x1="500" y1="252" x2="500" y2="310" stroke="var(--primary)" stroke-width="1.6" marker-end="url(#arr-p)"/>
+            <line x1="806" y1="252" x2="806" y2="310" stroke="var(--muted)" stroke-width="1.4" stroke-dasharray="4 3" marker-end="url(#arr)"/>
+          </svg>
+        </div>
+      </div>
+
+      <div class="grid-2">
+        <div class="card stack-sm" style="font-size:12px">
+          <h3 style="margin-bottom:4px">4 个必须落实的核心机制</h3>
+          <div class="subcard" style="border-color:var(--warning)"><strong class="c-warning">1. 原生兼容 raw JPEG bytes：</strong>终端 <code>start_ex001.sh --embodiment</code> 默认发字节流而非 Base64，官方 <code>harness.py</code> 会报错，我们的 Relay 必须双兼容。</div>
+          <div class="subcard" style="border-color:var(--primary)"><strong class="c-primary">2. TUD 动作离散度触发：</strong>用连续两轮 32 帧重叠段 L2 分歧判断 VLA 是否犹豫或遇干扰，砍掉约 75% 冗余大模型调用。</div>
+          <div class="subcard"><strong>3. Hi-VLA 结构化摘要 + 视觉标线：</strong>只发当前图（叠 Left/Center/Right 标线）+ 精炼 JSON 摘要，绝不堆原始历史帧。</div>
+          <div class="subcard"><strong>4. Epoch 防乱序 + 电流看门狗：</strong>切阶段 <code>epoch += 1</code> 丢过期异步返回；<code>extra_state.follow1/2_joints_cur</code> 检测空抓与卡死。</div>
+        </div>
+        <div class="card" style="display:flex;flex-direction:column">
+          <h3 style="margin-bottom:8px">NeurIPS 2026 TUD 触发器核心实现（15 行 NumPy）</h3>
+          <pre><code>def tud_dispersion(prev_actions, curr_actions, executed_steps=6):
+    if prev_actions is None:
+        return 0.0
+    overlap = 32 - executed_steps
+    diffs = []
+    for arm in ("left_ee", "right_ee"):
+        p_prev = np.asarray(prev_actions[arm]["position"][executed_steps:32])
+        p_curr = np.asarray(curr_actions[arm]["position"][:overlap])
+        g_prev = np.asarray(prev_actions[arm]["gripper"][executed_steps:32])
+        g_curr = np.asarray(curr_actions[arm]["gripper"][:overlap])
+        diffs.append(np.linalg.norm(p_curr - p_prev, axis=-1).mean()
+                     + np.abs(g_curr - g_prev).mean() * 0.2)
+    return float(max(diffs))
+
+# 触发 System 2：tud_dispersion > tau | stall | current_spike | heartbeat</code></pre>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 3 -->
+    <section id="tab-cli" class="tab-panel hidden stack">
+      <div class="card card-warn stack-sm" style="font-size:12px">
+        <div class="c-warning" style="font-size:14px;font-weight:700">现场变更应对：取消 WebUI，全面改为纯终端控制</div>
+        <div class="grid-3">
+          <div class="subcard"><strong>已废除：</strong>不再传 <code>/home/xr/diversity/local_*.json</code>、不再有 <code>model_overrides.json</code> 覆盖坑。</div>
+          <div class="subcard"><strong class="c-success">反而更顺手：</strong>Demo/Case 切换全归本机 Harness CLI 管；机器人终端只反复跑一条固定 <code>start_ex001.sh</code>；<code>Ctrl+C</code> 一步停机回零。</div>
+          <div class="subcard" style="border-color:var(--error)"><strong class="c-error">3 个必防坑：</strong>① 默认发 <strong>raw JPEG bytes</strong> ② 必加 <code>--attach</code> 防重复起节点 ③ 必加 <code>--return-body</code> 锁双臂。</div>
+        </div>
+      </div>
+
+      <div class="card stack-sm">
+        <div class="flex-between"><h2 style="margin:0">调整后的纯终端 5 阶段推进清单</h2><button id="cli-reset" class="btn-sm">重置勾选</button></div>
+        <div class="subcard stack-sm">
+          <div class="c-primary" style="font-size:12px;font-weight:700">阶段 0：赛前锁定 & 终端通道打通</div>
+          <label class="chk"><input type="checkbox" class="cli-chk" data-id="c0-1"/><span>邮件确认 A 榜与 K 值（含 D4 间隙、D5 安全审批）；拿齐机器 IP、SSH/Portainer 权限与 <code>WALLX_API_KEY</code>。</span></label>
+          <label class="chk"><input type="checkbox" class="cli-chk" data-id="c0-2"/><span>进容器确认 client ≥ <code>v00.13.15</code>（Orin 避开 09/10），演练一次 <code>mode 9→1</code> 仅双臂回零。</span></label>
+        </div>
+        <div class="subcard stack-sm">
+          <div class="c-primary" style="font-size:12px;font-weight:700">阶段 1：终端直连 WALL-OSS 1.0 基线（Sync vs TT-RTC）</div>
+          <label class="chk"><input type="checkbox" class="cli-chk" data-id="c1-1"/><span>用 <code>start_ex001.sh --attach</code> 直连 WALLX（加 <code>--return-body</code> + <code>--home-on-stop</code>），测单步抓/放/倒/对准基线。</span></label>
+          <label class="chk"><input type="checkbox" class="cli-chk" data-id="c1-2"/><span>实测对比 <code>sync</code> 与 <code>training_time_rtc</code>（<code>--infer-type async</code>）耗时与定位稳态。</span></label>
+        </div>
+        <div class="subcard stack-sm">
+          <div class="c-primary" style="font-size:12px;font-weight:700">阶段 2：本机 Harness 透传 + 字节流兼容 + 电流标定</div>
+          <label class="chk"><input type="checkbox" class="cli-chk" data-id="c2-1"/><span>本机跑通单测并启 <code>--passthrough</code>（绑局域网 IP）；机器人终端改 <code>--model-address ws://&lt;本机IP&gt;:8001</code>。</span></label>
+          <label class="chk"><input type="checkbox" class="cli-chk" data-id="c2-2"/><span>验证 raw JPEG <code>bytes</code> 正常解析，采集 2–3 条空抓/抓稳/顶撞的 <code>extra_state</code> 电流日志定看门狗阈值。</span></label>
+        </div>
+        <div class="subcard stack-sm">
+          <div class="c-primary" style="font-size:12px;font-weight:700">阶段 3：上线 System 1+2 核心（TUD + 异步双循环 + FSM + Argon）</div>
+          <label class="chk"><input type="checkbox" class="cli-chk" data-id="c3-1"/><span>接通 Argon 与 Fast Verifier，开启 TUD 离散度触发与 Epoch 防抖，确认机械臂不发呆。</span></label>
+          <label class="chk"><input type="checkbox" class="cli-chk" data-id="c3-2"/><span>在首个原型 Demo 跑通多阶段切换、异常恢复与完成后安全悬停等待 <code>Ctrl+C</code>。</span></label>
+        </div>
+        <div class="subcard stack-sm">
+          <div class="c-success" style="font-size:12px;font-weight:700">阶段 4：A 榜自测 + Reflector 迭代 + 锁定 B 榜唯一 Demo</div>
+          <label class="chk"><input type="checkbox" class="cli-chk" data-id="c4-1"/><span>压测 6 类 Case，每轮用离线 Reflector 读黑匣子失败日志更新 Prompt 与经验补丁。</span></label>
+          <label class="chk"><input type="checkbox" class="cli-chk" data-id="c4-2"/><span>用 3 次 A 榜官方评测验收得分 × K，敲定 B 榜唯一出战 Demo 并冻结代码。</span></label>
+        </div>
+      </div>
+
+      <div class="grid-2">
+        <div class="card" style="display:flex;flex-direction:column">
+          <div class="flex-between" style="margin-bottom:8px"><h3>命令 1：机器人连本机 Harness（Sync · 仅双臂）</h3><button class="btn-sm copy-btn" data-target="cmd-sync">复制</button></div>
+          <pre><code id="cmd-sync">docker exec -it ex001_client-robot_client-1 bash
+
+bash /opt/xr/bot/x2robot_client/share/x2robot_client/scripts/start_ex001.sh \
+  --attach \
+  --model-address ws://&lt;本机局域网IP&gt;:8001 \
+  --infer-type sync \
+  --instruction "task_managed_by_harness" \
+  --embodiment quanta_x1_pro/gripper-g \
+  --return-body '{"car_pose":false,"head_pose":false,"lift":false}' \
+  --infer-params '{"action_horizon":32,"control_dt":0.005,"interpolate_multiplier":8,"async_params":{"api_schema":"public_v2","normalization":"provided","algorithm":"sync"}}' \
+  --home-on-stop</code></pre>
+        </div>
+        <div class="card" style="display:flex;flex-direction:column">
+          <div class="flex-between" style="margin-bottom:8px"><h3>命令 2：机器人连本机 Harness（TT-RTC 异步 · 仅双臂）</h3><button class="btn-sm copy-btn" data-target="cmd-rtc">复制</button></div>
+          <pre><code id="cmd-rtc">bash /opt/xr/bot/x2robot_client/share/x2robot_client/scripts/start_ex001.sh \
+  --attach \
+  --model-address ws://&lt;本机局域网IP&gt;:8001 \
+  --infer-type async \
+  --instruction "task_managed_by_harness" \
+  --embodiment quanta_x1_pro/gripper-g \
+  --camera-resize-width 448 \
+  --return-body '{"car_pose":false,"head_pose":false,"lift":false}' \
+  --infer-params '{"action_horizon":32,"control_dt":0.005,"interpolate_multiplier":8,"async_params":{"api_schema":"public_v2","normalization":"provided","algorithm":"training_time_rtc"}}' \
+  --home-on-stop</code></pre>
+        </div>
+        <div class="card" style="display:flex;flex-direction:column">
+          <div class="flex-between" style="margin-bottom:8px"><h3>命令 3：手动回零兜底 (mode 9→1) & 查升降</h3><button class="btn-sm copy-btn" data-target="cmd-home">复制</button></div>
+          <pre><code id="cmd-home">source /opt/xr/bot/setup.bash
+ros2 service call /realtime_controller_manager/switch_controller_mode \
+  protocol/srv/SwitchControllerMode "{mode: 9}"
+ros2 service call /realtime_controller_manager/switch_controller_mode \
+  protocol/srv/SwitchControllerMode "{mode: 1}"
+
+ros2 topic echo --once /lift/joint_states</code></pre>
+        </div>
+        <div class="card" style="display:flex;flex-direction:column">
+          <div class="flex-between" style="margin-bottom:8px"><h3>命令 4：双终端 ROS2 录包（静止 30s 会自动取消）</h3><button class="btn-sm copy-btn" data-target="cmd-rec">复制</button></div>
+          <pre><code id="cmd-rec">docker exec -it ex001-recorder-1 bash
+source /opt/xr/bot/setup.bash
+bag="d4_case1_$(date +%Y%m%d_%H%M%S)"
+ros2 service call /bag_recorder/recorder_act protocol/srv/RecorderAct \
+  "{act: 1, bag_name: '$bag', bag_process_mode: 1}"
+
+# 推理结束后停止并封包（存 /home/xr/bagfiles/bags_local/）
+ros2 service call /bag_recorder/recorder_act protocol/srv/RecorderAct \
+  "{act: 3, bag_name: '$bag', bag_process_mode: 1}"</code></pre>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 4 -->
+    <section id="tab-latency" class="tab-panel hidden stack">
+      <div class="card stack">
+        <div class="flex-between">
+          <div>
+            <h2 style="margin:0">交互式 8 分钟（480s）时间预算模拟器</h2>
+            <div class="muted">一键切换 Sync / TT-RTC，对比 AMP1、固定轮询与 TUD 异步双系统耗时。</div>
+          </div>
+          <div class="flex-row">
+            <button id="preset-sync" class="btn-sm active">预设：Sync 模式</button>
+            <button id="preset-rtc" class="btn-sm">预设：TT-RTC 模式</button>
+          </div>
+        </div>
+        <div class="grid-3" style="font-size:12px">
+          <div class="subcard"><div class="flex-between"><span class="muted">子阶段数</span><strong class="mono" id="lbl-stages">6 阶段</strong></div><input id="in-stages" type="range" min="3" max="12" value="6"/></div>
+          <div class="subcard"><div class="flex-between"><span class="muted">每阶段 VLA 轮数</span><strong class="mono" id="lbl-chunks">8 轮</strong></div><input id="in-chunks" type="range" min="3" max="20" value="8"/></div>
+          <div class="subcard"><div class="flex-between"><span class="muted">WALLX 单轮耗时</span><strong class="mono" id="lbl-vla">2.0 s</strong></div><input id="in-vla" type="range" min="0.4" max="3.5" step="0.1" value="2.0"/></div>
+          <div class="subcard"><div class="flex-between"><span class="muted">Argon 深度推理</span><strong class="mono" id="lbl-argon">6.0 s</strong></div><input id="in-argon" type="range" min="2" max="15" step="0.5" value="6.0"/></div>
+          <div class="subcard"><div class="flex-between"><span class="muted">同步间隔</span><strong class="mono" id="lbl-every">每 3 轮</strong></div><input id="in-every" type="range" min="1" max="8" value="3"/></div>
+          <div class="subcard"><div class="flex-between"><span class="muted">异常/干扰次数</span><strong class="mono" id="lbl-retries">2 次</strong></div><input id="in-retries" type="range" min="0" max="5" value="2"/></div>
+        </div>
+        <div id="lat-results" class="stack-sm"></div>
+      </div>
+    </section>
+
+    <!-- TAB 5 -->
+    <section id="tab-demos" class="tab-panel hidden stack">
+      <div class="card" style="overflow-x:auto">
+        <h2>李锐组 D1–D5 落地分工（Argon + TUD/FSM + WALL-OSS 1.0）</h2>
+        <table style="min-width:760px">
+          <thead><tr><th>Demo (K)</th><th>System 2 (Argon)</th><th>TUD / FSM / 记忆</th><th>WALL-OSS 原子指令</th><th>Case 5/6 防御</th></tr></thead>
+          <tbody>
+            <tr><td><strong>D1 桌面整理</strong><br/><span class="mono c-primary">K=2.4</span></td><td>盘点颜色；目检污渍清空。</td><td>顺序队列；电流判擦拭贴合。</td><td class="mono" style="font-size:11px">lift cloth / put red cube in bin / wipe stain</td><td>排除“绿木块”；收纳格锚定。</td></tr>
+            <tr><td><strong>D2 智慧药房</strong><br/><span class="mono c-primary">K=3.3</span></td><td>OCR 读处方瓶签；腕图数木珠粒数。</td><td><strong>结构化槽位记忆</strong>；多倒切夹出。</td><td class="mono" style="font-size:11px">open drawer / unscrew cap / pour beads / pick extra</td><td>遮挡查记忆表；排“蓝木珠”。</td></tr>
+            <tr><td><strong>D3 谷物站</strong><br/><span class="mono c-primary">K=3.5</span></td><td>读罐签；判铺满；扫后全桌巡检。</td><td>清扫计数；TUD 捕扫珠卡滞。</td><td class="mono" style="font-size:11px">pour beads / hold dustpan and sweep / carry tray</td><td>拨散木珠自动重入清扫态。</td></tr>
+            <tr style="background:var(--bg)"><td class="c-primary"><strong>D4 汉诺塔 ★</strong><br/><span class="mono">K=3.8</span></td><td>核对三柱盘序与完全落底。</td><td><strong>确定性汉诺塔求解器</strong>；TUD+电流盯卡柱。</td><td class="mono" style="font-size:11px">pick top small disc / align and slide onto pillar</td><td>被挪盘刷新盘序重算；盯小孔径。</td></tr>
+            <tr><td><strong>D5 化学实验</strong><br/><span class="mono c-error">K=4.0</span></td><td><strong>OCR 读瓶身文字</strong>；检倒液与刻度。</td><td>顺序锁（强制两旋钮回零）。</td><td class="mono" style="font-size:11px">unscrew baking soda / pour powder / pour liquid / turn knob</td><td>防“红盖食盐瓶”冒充小苏打。</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="card card-primary stack-sm" style="font-size:12px">
+        <h2 class="c-primary" style="margin:0">请拍板的 5 个决定（适配纯终端版，定完直接搭代码骨架）</h2>
+        <div class="grid-2">
+          <div class="subcard"><strong>1. System 2 模型分层：</strong>统一用 Argon（低思考快检 + 高思考修复），还是快 VLM + Argon 双模型？</div>
+          <div class="subcard"><strong>2. 大模型 API 协议：</strong>走 OpenAI 兼容 <code>/v1/chat/completions</code> 还是 Google GenAI 原生 SDK？</div>
+          <div class="subcard"><strong>3. 纯终端启动形态：</strong>本机 <code>python -m harness --demo d4 --case 1</code> 管任务，机器人端跑固定 <code>start_ex001.sh</code>，是否认可？</div>
+          <div class="subcard"><strong>4. 底层通信兼容：</strong>默认 Sync 起步，同时兼容 raw JPEG bytes + TT-RTC 透传 + TUD 离散度，是否同意？</div>
+          <div class="subcard" style="grid-column:1/-1"><strong>5. 首批内置 TaskSpec：</strong>建议先内置 <strong>D1（验链路）</strong> + 你们首选主攻的高分 Demo（D4 / D3 / D5 选其一）。</div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    const themeBtn = document.getElementById("theme-toggle");
+    if (localStorage.getItem("bright2026_theme") === "dark") document.documentElement.setAttribute("data-theme", "dark");
+    themeBtn.addEventListener("click", () => {
+      const isDark = document.documentElement.getAttribute("data-theme") === "dark";
+      document.documentElement.setAttribute("data-theme", isDark ? "light" : "dark");
+      localStorage.setItem("bright2026_theme", isDark ? "light" : "dark");
+    });
+
+    const tabBtns = document.querySelectorAll(".tab-btn"), tabPanels = document.querySelectorAll(".tab-panel");
+    tabBtns.forEach(btn => btn.addEventListener("click", () => {
+      tabBtns.forEach(b => b.classList.toggle("active", b === btn));
+      tabPanels.forEach(p => p.classList.toggle("hidden", p.id !== "tab-" + btn.dataset.tab));
+    }));
+
+    document.querySelectorAll(".copy-btn").forEach(btn => btn.addEventListener("click", async () => {
+      try { await navigator.clipboard.writeText(document.getElementById(btn.dataset.target).textContent); btn.textContent = "已复制 ✓"; setTimeout(() => btn.textContent = "复制", 1500); }
+      catch { btn.textContent = "手动复制"; setTimeout(() => btn.textContent = "复制", 1500); }
+    }));
+
+    const SKEY = "bright2026_cli_v2_progress", chks = document.querySelectorAll(".cli-chk");
+    function syncCli() {
+      const done = Array.from(chks).filter(c => c.checked).length;
+      document.getElementById("cli-progress-text").textContent = `${done}/${chks.length}`;
+      document.getElementById("cli-progress-bar").style.width = `${Math.round((done / chks.length) * 100)}%`;
+    }
+    try { const s = JSON.parse(localStorage.getItem(SKEY) || "{}"); chks.forEach(c => c.checked = Boolean(s[c.dataset.id])); } catch {}
+    syncCli();
+    chks.forEach(c => c.addEventListener("change", () => { const st = {}; chks.forEach(x => st[x.dataset.id] = x.checked); try { localStorage.setItem(SKEY, JSON.stringify(st)); } catch {} syncCli(); }));
+    document.getElementById("cli-reset").addEventListener("click", () => { chks.forEach(c => c.checked = false); try { localStorage.removeItem(SKEY); } catch {} syncCli(); });
+
+    const inStages = document.getElementById("in-stages"), inChunks = document.getElementById("in-chunks"),
+          inVla = document.getElementById("in-vla"), inArgon = document.getElementById("in-argon"),
+          inEvery = document.getElementById("in-every"), inRetries = document.getElementById("in-retries"),
+          btnSync = document.getElementById("preset-sync"), btnRtc = document.getElementById("preset-rtc");
+
+    btnSync.addEventListener("click", () => { inVla.value = "2.0"; inChunks.value = "8"; btnSync.classList.add("active"); btnRtc.classList.remove("active"); updateLatency(); });
+    btnRtc.addEventListener("click", () => { inVla.value = "0.6"; inChunks.value = "16"; btnRtc.classList.add("active"); btnSync.classList.remove("active"); updateLatency(); });
+
+    function updateLatency() {
+      const stages = +inStages.value, chunks = +inChunks.value, vlaT = +inVla.value, argonT = +inArgon.value, every = +inEvery.value, retries = +inRetries.value;
+      document.getElementById("lbl-stages").textContent = `${stages} 阶段`;
+      document.getElementById("lbl-chunks").textContent = `${chunks} 轮`;
+      document.getElementById("lbl-vla").textContent = `${vlaT.toFixed(1)} s`;
+      document.getElementById("lbl-argon").textContent = `${argonT.toFixed(1)} s`;
+      document.getElementById("lbl-every").textContent = `每 ${every} 轮`;
+      document.getElementById("lbl-retries").textContent = `${retries} 次`;
+
+      const nom = stages * chunks, rChunks = retries * Math.round(chunks * 0.75);
+      const ampTurns = stages * 6 + retries * 4, ampMove = ampTurns * 2.0, ampWait = ampTurns * (argonT * 1.35);
+      const syncChunks = nom + Math.round(rChunks * 1.4), syncMove = syncChunks * vlaT, syncCalls = Math.ceil(syncChunks / every), syncWait = syncCalls * argonT;
+      const tudChunks = nom + rChunks, tudMove = tudChunks * vlaT, tudCalls = 1 + retries, tudWait = tudCalls * argonT + stages * 0.3;
+
+      const cap = 480, scaleMax = Math.max(cap * 1.15, ampMove + ampWait, syncMove + syncWait, tudMove + tudWait);
+      const rows = [
+        { name: "纯 Agent 代码闭环（AMP1 + Argon 估算）", move: ampMove, wait: ampWait, desc: `约 ${ampTurns} 轮循环` },
+        { name: "旧式固定步长同步阻塞（--agent-every）", move: syncMove, wait: syncWait, desc: `${syncChunks} 轮 VLA + ${syncCalls} 次阻塞调用` },
+        { name: "★ 推荐：TUD 自适应触发 + 异步 FSM + 分层 Argon", move: tudMove, wait: tudWait, desc: `${tudChunks} 轮 VLA + 仅 ${tudCalls} 次关键阻塞调用`, hi: true }
+      ];
+      document.getElementById("lat-results").innerHTML = rows.map(r => {
+        const total = r.move + r.wait, ratio = Math.round((r.move / total) * 100);
+        const over = total > cap, warn = !over && total > cap * 0.78;
+        const cls = over ? "c-error" : warn ? "c-warning" : "c-success";
+        const status = over ? `超时 +${Math.round(total - cap)}s` : warn ? `紧张 · 剩 ${Math.round(cap - total)}s` : `安全 · 余量 ${Math.round(cap - total)}s`;
+        return `
+          <div class="subcard ${r.hi ? 'card-primary' : ''} stack-sm" style="font-size:12px">
+            <div class="flex-between">
+              <div><strong class="${r.hi ? 'c-primary' : ''}">${r.name}</strong> <span class="muted">${r.desc}</span></div>
+              <div class="mono">总耗时 <strong>${Math.round(total)}s</strong>（${(total/60).toFixed(1)} min） <strong class="${cls}">${status}</strong></div>
+            </div>
+            <div class="bar-wrap">
+              <div class="bar-seg" style="width:${(r.move/scaleMax)*100}%;background:var(--primary)"></div>
+              <div class="bar-seg" style="width:${(r.wait/scaleMax)*100}%;background:var(--warning);opacity:0.85"></div>
+              <div class="bar-cap" style="left:${(cap/scaleMax)*100}%"></div>
+            </div>
+            <div class="flex-between muted" style="font-size:11px">
+              <span>■ 蓝：有效运动 ${Math.round(r.move)}s (${ratio}%) ｜ ■ 橙：阻塞等待 ${Math.round(r.wait)}s (${100-ratio}%)</span>
+              <span class="c-error">┆ 红虚线 = 480s 红线</span>
+            </div>
+          </div>`;
+      }).join("");
+    }
+    [inStages, inChunks, inVla, inArgon, inEvery, inRetries].forEach(el => el.addEventListener("input", updateLatency));
+    updateLatency();
+  </script>
+</body>
+</html>

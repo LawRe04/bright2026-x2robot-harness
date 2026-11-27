@@ -1,0 +1,916 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>BRIGHT 2026 深圳站 · 李锐组比赛推进指南</title>
+  <style>
+    :root {
+      --bg: #f6f8fb;
+      --card: #ffffff;
+      --border: #dfe5ef;
+      --fg: #182230;
+      --muted: #5a6779;
+      --primary: #2563eb;
+      --primary-fg: #ffffff;
+      --success: #15803d;
+      --warning: #b45309;
+      --error: #dc2626;
+      --bar2: #64748b;
+      --code-bg: #f1f5f9;
+    }
+    [data-theme="dark"] {
+      --bg: #0f172a;
+      --card: #1e293b;
+      --border: #334155;
+      --fg: #f1f5f9;
+      --muted: #94a3b8;
+      --primary: #60a5fa;
+      --primary-fg: #0b1220;
+      --success: #4ade80;
+      --warning: #fbbf24;
+      --error: #f87171;
+      --bar2: #94a3b8;
+      --code-bg: #0b1220;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--fg);
+      font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+      font-size: 14px;
+      line-height: 1.55;
+      -webkit-font-smoothing: antialiased;
+    }
+    .container { max-width: 1120px; margin: 0 auto; padding: 0 16px; }
+    header {
+      position: sticky; top: 0; z-index: 30;
+      background: var(--bg);
+      border-bottom: 1px solid var(--border);
+      padding: 12px 0;
+    }
+    .header-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
+    .badge {
+      display: inline-block; padding: 2px 8px; border-radius: 6px;
+      background: var(--primary); color: var(--primary-fg);
+      font-size: 12px; font-weight: 700;
+    }
+    h1 { font-size: 18px; margin: 0; }
+    h2 { font-size: 15px; margin: 0 0 10px 0; }
+    h3 { font-size: 13px; margin: 0; }
+    .muted { color: var(--muted); font-size: 12px; }
+    .nav { display: flex; gap: 8px; margin-top: 12px; overflow-x: auto; padding-bottom: 2px; }
+    .tab-btn, .pill-btn, .btn-sm {
+      padding: 6px 12px; border-radius: 8px; border: 1px solid var(--border);
+      background: var(--card); color: var(--fg); font-size: 12px; font-weight: 600;
+      cursor: pointer; white-space: nowrap; transition: all 0.15s ease;
+    }
+    .tab-btn.active, .pill-btn.active {
+      background: var(--primary); color: var(--primary-fg); border-color: var(--primary);
+    }
+    .btn-sm { padding: 4px 10px; font-weight: 500; background: var(--bg); }
+    main { padding: 20px 0 40px; }
+    .section-stack > * + * { margin-top: 18px; }
+    .hidden { display: none !important; }
+    .card {
+      background: var(--card); border: 1px solid var(--border);
+      border-radius: 12px; padding: 16px;
+    }
+    .card-warn { border: 2px solid var(--warning); }
+    .subcard {
+      background: var(--bg); border: 1px solid var(--border);
+      border-radius: 8px; padding: 12px;
+    }
+    .grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+    .grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+    .grid-4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+    .grid-sim { display: grid; grid-template-columns: 2fr 1fr; gap: 16px; align-items: center; }
+    @media (max-width: 860px) {
+      .grid-2, .grid-3, .grid-4, .grid-sim { grid-template-columns: 1fr; }
+    }
+    table { width: 100%; border-collapse: collapse; font-size: 12px; }
+    th, td { text-align: left; padding: 8px 10px 8px 0; border-bottom: 1px solid var(--border); vertical-align: top; }
+    th { color: var(--muted); font-weight: 600; }
+    tr.clickable { cursor: pointer; }
+    tr.clickable:hover, tr.row-active { background: var(--bg); }
+    .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; }
+    code {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      background: var(--code-bg); padding: 1px 5px; border-radius: 4px; font-size: 12px;
+    }
+    pre {
+      margin: 0; padding: 12px; border-radius: 8px;
+      background: var(--code-bg); border: 1px solid var(--border);
+      overflow-x: auto; flex: 1;
+    }
+    pre code { background: transparent; padding: 0; line-height: 1.55; }
+    .flex-between { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+    .flex-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .progress-wrap { width: 72px; height: 6px; border-radius: 99px; background: var(--border); overflow: hidden; }
+    .progress-fill { height: 100%; background: var(--success); transition: width 0.25s ease; }
+    .c-primary { color: var(--primary); }
+    .c-success { color: var(--success); }
+    .c-warning { color: var(--warning); }
+    .c-error { color: var(--error); }
+    label.chk { display: flex; align-items: flex-start; gap: 8px; cursor: pointer; font-size: 12px; }
+    label.chk input { margin-top: 3px; accent-color: var(--primary); }
+    select, input[type="text"] {
+      padding: 6px 10px; border-radius: 8px; border: 1px solid var(--border);
+      background: var(--bg); color: var(--fg); font-size: 12px;
+    }
+    input[type="range"] { width: 100%; accent-color: var(--primary); cursor: pointer; }
+    ul { margin: 0; padding-left: 18px; }
+    ul li + li { margin-top: 4px; }
+    .bar-track { width: 100%; height: 8px; border-radius: 99px; background: var(--bg); border: 1px solid var(--border); overflow: hidden; }
+    .bar-val { height: 100%; border-radius: 99px; }
+    .tag { display: inline-block; padding: 2px 7px; border-radius: 6px; border: 1px solid var(--border); background: var(--bg); font-size: 11px; color: var(--muted); }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="container">
+      <div class="header-row">
+        <div>
+          <div class="flex-row">
+            <span class="badge">BRIGHT 2026 · 深圳站</span>
+            <h1>具身智能黑客松 · 李锐组比赛推进指南</h1>
+          </div>
+          <div class="muted" style="margin-top:4px">
+            队伍：李锐、孔维彬、李方策 ｜ 平台：量子1号 Pro (Quanta X1 Pro) ｜ 模型：WALLX VLA API ｜ 离线自包含版
+          </div>
+        </div>
+        <div class="flex-row">
+          <div class="card" style="padding:6px 12px; display:flex; align-items:center; gap:8px; font-size:12px;">
+            <span class="muted">推进进度</span>
+            <span id="global-progress-text" class="mono" style="font-weight:700">0/14</span>
+            <div class="progress-wrap"><div id="global-progress-bar" class="progress-fill" style="width:0%"></div></div>
+          </div>
+          <button id="theme-toggle" class="btn-sm">切换深色/浅色</button>
+        </div>
+      </div>
+
+      <nav class="nav" role="tablist">
+        <button class="tab-btn active" data-tab="overview">1. 全局规则与得分策略</button>
+        <button class="tab-btn" data-tab="demos">2. 本队 5 个 Demo 拆解</button>
+        <button class="tab-btn" data-tab="roadmap">3. 系统架构与推进路线</button>
+        <button class="tab-btn" data-tab="tech">4. API 与命令速查</button>
+        <button class="tab-btn" data-tab="troubleshoot">5. 避坑指南与排错</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- ==================== TAB 1 ==================== -->
+    <section id="tab-overview" class="tab-panel section-stack">
+      <div class="card">
+        <div class="c-primary" style="font-size:12px;font-weight:700;margin-bottom:4px">一句话看懂比赛</div>
+        <div style="font-size:14px">
+          主办方统一提供 <strong>量子1号 Pro 双臂机器人</strong>、<strong>整机 Client</strong> 和 <strong>WALLX 底层动作大模型（VLA）</strong>。你们要做的核心工作是：在自己电脑上写一套 <strong>Harness + Agent 控制系统</strong>（负责视觉理解、子任务拆解、记忆、纠错和抗干扰），用本队自备道具在 <strong>A 榜</strong>把系统调稳，最后选出 <strong>1 个最有把握的 Demo</strong> 参加 <strong>B 榜现场盲测（仅 1 次机会）</strong>，总分 = 6 个 Case 得分之和 × 难度系数 K。
+        </div>
+      </div>
+
+      <div class="card card-warn">
+        <div class="flex-between" style="margin-bottom:10px">
+          <h2 style="margin:0" class="c-warning">当前最优先：评测集锁定前必须邮件确认的事项</h2>
+          <span class="muted">来自《李锐组 评测集（A 榜）》</span>
+        </div>
+        <div class="grid-2">
+          <label class="chk subcard"><input type="checkbox" class="task-check" data-id="urgent-1"/><span><strong>审阅 K 值并邮件确认：</strong>核对 D1(2.4) ~ D5(4.0) 的 K 值与 A 榜描述，有异议立刻提，邮件确认后即锁定不可更改。</span></label>
+          <label class="chk subcard"><input type="checkbox" class="task-check" data-id="urgent-2"/><span><strong>回复 D4 汉诺塔间隙：</strong>向主办方说明标准组圆盘孔与立柱的实际间隙；若用紧配合组，可申请复核为 F4 定级（有望提高 K）。</span></label>
+          <label class="chk subcard"><input type="checkbox" class="task-check" data-id="urgent-3"/><span><strong>D5 加热台与玻璃器皿审批：</strong>提交安全审批；未批准前默认加热台不通电、不考显色，仅考旋盖/倒药/倒液/转旋钮/回零。</span></label>
+          <label class="chk subcard"><input type="checkbox" class="task-check" data-id="urgent-4"/><span><strong>补交实机视频 & 备齐道具：</strong>如有实机演示视频尽快补交；所有道具由队伍自备，同时提前针对主办方相似物和换桌垫做准备。</span></label>
+        </div>
+      </div>
+
+      <div>
+        <h2>四条不可触碰的比赛红线</h2>
+        <div class="grid-4">
+          <div class="card">
+            <div class="c-error" style="font-size:12px;font-weight:700;margin-bottom:4px">1. 绝对禁止遥控（一票 DQ）</div>
+            <div class="muted">演示启动后禁止触碰键盘、手柄或手机。现场抓包监控局域网流量，发现隐蔽遥控直接取消资格。</div>
+          </div>
+          <div class="card">
+            <div class="c-warning" style="font-size:12px;font-weight:700;margin-bottom:4px">2. 单 Case 限时 8 分钟</div>
+            <div class="muted">每个 Case 10 分、限时 8 分钟；超时强制终止，未完成节点计 0 分。时限内允许系统自行纠错。</div>
+          </div>
+          <div class="card">
+            <div class="c-primary" style="font-size:12px;font-weight:700;margin-bottom:4px">3. 作业空间限制</div>
+            <div class="muted">所有操作必须在主办方提供的标准操作台与作业包络空间内完成，不可越界。</div>
+          </div>
+          <div class="card">
+            <div class="c-error" style="font-size:12px;font-weight:700;margin-bottom:4px">4. 硬件与实验安全</div>
+            <div class="muted">严禁明火、毒害品、易燃易爆、高压电弧，严禁导致机械臂永久形变或电机过载烧毁的动作。</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="grid-2">
+        <div class="card">
+          <h2>A 榜 vs B 榜核心区别</h2>
+          <table>
+            <thead><tr><th>对比项</th><th>A 榜（公开调试榜）</th><th>B 榜（终极盲测榜）</th></tr></thead>
+            <tbody>
+              <tr><td><strong>可见性</strong></td><td>赛前公开</td><td class="c-warning"><strong>现场盲测，赛前不可见</strong></td></tr>
+              <tr><td><strong>评测次数</strong></td><td>正式 3 次 + 自测不限</td><td class="c-error"><strong>仅 1 次提测机会</strong></td></tr>
+              <tr><td><strong>提交 Demo 数</strong></td><td>已锁定 5 个均可调</td><td class="c-error"><strong>只能选 1 个 Demo 出战</strong></td></tr>
+              <tr><td><strong>成绩权重</strong></td><td>不计入最终成绩</td><td class="c-success"><strong>100% 决定最终排名</strong></td></tr>
+              <tr><td><strong>题目结构</strong></td><td colspan="2">均 6 Case × 10 分；同号 Case 考察维度一致，B 榜位置/颜色/数量/分值分配不同。</td></tr>
+            </tbody>
+          </table>
+          <div class="subcard muted" style="margin-top:12px">
+            <strong>同分排名顺序：</strong>总分相同 → 难度系数 <strong>K 更大</strong>靠前 → <strong>步骤更多</strong>靠前 → <strong>用时更短</strong>靠前。
+          </div>
+        </div>
+
+        <div class="card">
+          <h2>统一硬件平台：量子1号 Pro (Quanta X1 Pro)</h2>
+          <div class="section-stack" style="font-size:12px">
+            <div class="subcard"><strong>双 6-DOF 机械臂本体：</strong>支持末端位姿控制（<code>EndPose</code>）。文档建议比赛<strong>只使用双臂操作</strong>（头、升降、底盘未充分测试，用 <code>return_body</code> 关闭）。</div>
+            <div class="subcard"><strong>三路视觉相机：</strong>头部正面（<code>front</code>）+ 左腕（<code>left_wrist</code>）+ 右腕（<code>right_wrist</code>）高频图像流。</div>
+            <div class="subcard" style="border-color:var(--warning)"><strong class="c-warning">关键特性：无触觉传感器！</strong>但 client 的 <code>extra_state</code> 上报 <code>follow1/2_joints_cur</code>（关节+夹爪实时电流/力矩），可在 Harness 中结合视觉+电流实现接触与抓取判断。</div>
+            <div class="subcard"><strong>执行自由度：</strong>评测不限定左右臂分工（JSON 原分配不作要求），按最终结果计分。</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="flex-between" style="margin-bottom:12px">
+          <div>
+            <h2 style="margin:0">交互式 B 榜得分模拟器（辅助决策最终出战 Demo）</h2>
+            <div class="muted">最终总分 = (Case 1 + … + Case 6) × K，赛事上限 60 × 5 = 300 分</div>
+          </div>
+          <div class="flex-row">
+            <span class="muted">模拟 Demo：</span>
+            <select id="sim-demo">
+              <option value="D1">D1 桌面整理 (K=2.4 · 上限144)</option>
+              <option value="D2">D2 智慧药房 (K=3.3 · 上限198)</option>
+              <option value="D3">D3 谷物站 (K=3.5 · 上限210)</option>
+              <option value="D4" selected>D4 汉诺塔 (K=3.8 · 上限228)</option>
+              <option value="D5">D5 化学实验 (K=4.0 · 上限240)</option>
+            </select>
+          </div>
+        </div>
+        <div class="grid-sim">
+          <div class="grid-2" id="sim-sliders"></div>
+          <div class="subcard section-stack">
+            <div class="flex-between" style="font-size:12px"><span class="muted">6 Case 原始分</span><span id="sim-raw" class="mono" style="font-weight:700">48 / 60</span></div>
+            <div class="flex-between" style="font-size:12px"><span class="muted">当前难度系数 K</span><span id="sim-k" class="mono c-primary" style="font-weight:700">3.8</span></div>
+            <div style="border-top:1px solid var(--border);padding-top:10px">
+              <div class="muted">预计 B 榜最终得分</div>
+              <div style="display:flex;align-items:baseline;gap:8px;margin-top:2px">
+                <span id="sim-total" class="mono c-primary" style="font-size:28px;font-weight:800">182.4</span>
+                <span id="sim-cap" class="muted">/ 228.0 上限</span>
+              </div>
+            </div>
+            <div style="border-top:1px solid var(--border);padding-top:10px;font-size:12px">
+              <div style="font-weight:700;margin-bottom:4px">等效换算（其他 Demo 要超过此分需拿）：</div>
+              <div id="sim-equiv" class="mono" style="display:flex;flex-direction:column;gap:4px"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 2 ==================== -->
+    <section id="tab-demos" class="tab-panel hidden section-stack">
+      <div class="card" style="overflow-x:auto">
+        <div class="flex-between" style="margin-bottom:10px">
+          <h2 style="margin:0">李锐组 5 个备选 Demo 全景对比</h2>
+          <span class="muted">点击表格行或按钮切换详情</span>
+        </div>
+        <table style="min-width:680px">
+          <thead><tr><th>Demo</th><th>锁定 K</th><th>理论上限</th><th>决定 K 的核心动作</th><th>核心判定点</th><th>定位建议</th></tr></thead>
+          <tbody id="demo-summary-body"></tbody>
+        </table>
+      </div>
+
+      <div class="flex-row" id="demo-pills"></div>
+      <div id="demo-detail-card" class="card section-stack"></div>
+
+      <div class="grid-2">
+        <div class="card">
+          <h2>A/B 榜 6 个 Case 逐级加难规律</h2>
+          <div class="section-stack" style="font-size:12px">
+            <div class="subcard"><strong class="c-primary mono">Case 1 · 基础完成：</strong>标准摆放，验证全流程跑通。</div>
+            <div class="subcard"><strong class="c-primary mono">Case 2 · 属性识别：</strong>颜色、标签、形状、规格等语义区分。</div>
+            <div class="subcard"><strong class="c-primary mono">Case 3 · 多目标/组合：</strong>多物体、多阶段串联与状态保持。</div>
+            <div class="subcard"><strong class="c-warning mono">Case 4 · 加难与位置泛化：</strong>改变初始位置或提高操作难度。</div>
+            <div class="subcard"><strong class="c-warning mono">Case 5 · 人为干扰：</strong>仅在夹爪远离物体时施加、不挡相机，考视觉监控与重规划。</div>
+            <div class="subcard" style="border-color:var(--error)"><strong class="c-error mono">Case 6 · 相似物与背景：</strong>不改灯光，<strong>只换桌垫</strong> + 主办方相似物（绿木块、蓝木珠、小孔圆盘、红盖食盐瓶）。</div>
+          </div>
+        </div>
+
+        <div class="card">
+          <h2>K 值怎么算？（k-standard 1.0）</h2>
+          <div class="muted section-stack">
+            <div>1. 只统计完成任务<strong>必需的物理动作</strong>（视觉识别、规划等非物理步骤不计），归入原子动作代码表，每个代码有上下限。</div>
+            <div>2. 每个动作按 4 个因子各判 <strong>0 / 1 / 2 档</strong>（越难越高）：</div>
+            <div class="grid-2" style="color:var(--fg)">
+              <div class="subcard"><strong>精度余量：</strong>容差松紧</div>
+              <div class="subcard"><strong>物体特性：</strong>易滚/光滑/反光/小/碎/软</div>
+              <div class="subcard"><strong>姿态约束：</strong>朝向与约束轴数</div>
+              <div class="subcard"><strong>感知与容错：</strong>遮挡与失败代价</div>
+            </div>
+            <div class="subcard mono" style="color:var(--fg)">
+              动作取值 = 下限 + (四因子档位和 ÷ 8) × (上限 − 下限)（四舍五入到 0.1）<br/>
+              Demo 的 K = 所有动作取值中的最高者
+            </div>
+            <div><strong>实战启示：</strong>K 取所有动作最大值，决定上限的是最难的一步。D4 若确认紧配合可复核 F4 提 K；非瓶颈步骤不必为了堆难度故意做复杂。</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 3 ==================== -->
+    <section id="tab-roadmap" class="tab-panel hidden section-stack">
+      <div class="card">
+        <h2>系统通信架构：四层分工一目了然</h2>
+        <div class="muted" style="margin-bottom:12px">整机 Client 管采集与执行，WALLX 管动作生成；<strong>选手本地 Harness + Agent 是比赛真正拉开差距的地方</strong>。</div>
+        <div style="overflow-x:auto">
+          <svg viewBox="0 0 920 260" style="width:100%;min-width:680px;height:auto" xmlns="http://www.w3.org/2000/svg">
+            <defs>
+              <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="var(--muted)" />
+              </marker>
+              <marker id="arrow-p" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="var(--primary)" />
+              </marker>
+            </defs>
+            <rect x="12" y="28" width="170" height="110" rx="12" fill="var(--bg)" stroke="var(--border)" stroke-width="1.5"/>
+            <text x="97" y="54" text-anchor="middle" fill="var(--fg)" font-size="13" font-weight="700">量子1号 Pro 硬件</text>
+            <text x="97" y="75" text-anchor="middle" fill="var(--muted)" font-size="11">双 6-DOF 臂 + G/H 夹爪</text>
+            <text x="97" y="93" text-anchor="middle" fill="var(--muted)" font-size="11">三路相机 (头/左腕/右腕)</text>
+            <text x="97" y="111" text-anchor="middle" fill="var(--muted)" font-size="11">关节位姿 + 电流(无触觉)</text>
+
+            <rect x="235" y="28" width="180" height="110" rx="12" fill="var(--bg)" stroke="var(--border)" stroke-width="1.5"/>
+            <text x="325" y="54" text-anchor="middle" fill="var(--fg)" font-size="13" font-weight="700">整机 Client + WebUI</text>
+            <text x="325" y="75" text-anchor="middle" fill="var(--muted)" font-size="11">官方已部署 (≥v00.13.15)</text>
+            <text x="325" y="93" text-anchor="middle" fill="var(--muted)" font-size="11">加载 /home/xr/diversity/</text>
+            <text x="325" y="111" text-anchor="middle" fill="var(--muted)" font-size="11">管启停 / 插值执行 / 回零</text>
+
+            <rect x="475" y="18" width="205" height="130" rx="12" fill="var(--bg)" stroke="var(--primary)" stroke-width="2.5"/>
+            <text x="577" y="42" text-anchor="middle" fill="var(--primary)" font-size="13" font-weight="700">选手本地 Harness（核心）</text>
+            <text x="577" y="62" text-anchor="middle" fill="var(--muted)" font-size="11">ws://你的局域网IP:8001</text>
+            <text x="577" y="80" text-anchor="middle" fill="var(--fg)" font-size="11">• 拦截/转发 MessagePack</text>
+            <text x="577" y="98" text-anchor="middle" fill="var(--fg)" font-size="11">• 动态替换 instruction</text>
+            <text x="577" y="116" text-anchor="middle" fill="var(--fg)" font-size="11">• 记忆 / 状态机 / 电流监控</text>
+            <text x="577" y="134" text-anchor="middle" fill="var(--fg)" font-size="11">• 失败恢复 / 日志记录</text>
+
+            <rect x="735" y="28" width="172" height="110" rx="12" fill="var(--bg)" stroke="var(--border)" stroke-width="1.5"/>
+            <text x="821" y="54" text-anchor="middle" fill="var(--fg)" font-size="13" font-weight="700">WALLX VLA API</text>
+            <text x="821" y="75" text-anchor="middle" fill="var(--muted)" font-size="11">wss://maas-api.x2robot.com</text>
+            <text x="821" y="93" text-anchor="middle" fill="var(--muted)" font-size="11">Bearer WALLX_API_KEY</text>
+            <text x="821" y="111" text-anchor="middle" fill="var(--muted)" font-size="11">输出双臂 32 帧未来轨迹</text>
+
+            <rect x="475" y="182" width="205" height="64" rx="12" fill="var(--bg)" stroke="var(--success)" stroke-width="2"/>
+            <text x="577" y="206" text-anchor="middle" fill="var(--success)" font-size="13" font-weight="700">选手视觉 Agent (VLM)</text>
+            <text x="577" y="226" text-anchor="middle" fill="var(--muted)" font-size="11">Chat Completions + AGENT_API_KEY</text>
+
+            <line x1="182" y1="68" x2="231" y2="68" stroke="var(--muted)" stroke-width="1.5" marker-end="url(#arrow)"/>
+            <text x="206" y="61" text-anchor="middle" fill="var(--muted)" font-size="10">观测</text>
+            <line x1="235" y1="100" x2="186" y2="100" stroke="var(--muted)" stroke-width="1.5" marker-end="url(#arrow)"/>
+            <text x="206" y="115" text-anchor="middle" fill="var(--muted)" font-size="10">执行</text>
+
+            <line x1="415" y1="68" x2="471" y2="68" stroke="var(--primary)" stroke-width="1.8" marker-end="url(#arrow-p)"/>
+            <text x="444" y="60" text-anchor="middle" fill="var(--primary)" font-size="10">观测+目标</text>
+            <line x1="475" y1="102" x2="419" y2="102" stroke="var(--primary)" stroke-width="1.8" marker-end="url(#arrow-p)"/>
+            <text x="444" y="117" text-anchor="middle" fill="var(--primary)" font-size="10">32帧动作</text>
+
+            <line x1="680" y1="68" x2="731" y2="68" stroke="var(--muted)" stroke-width="1.5" marker-end="url(#arrow)"/>
+            <text x="706" y="60" text-anchor="middle" fill="var(--muted)" font-size="10">子指令</text>
+            <line x1="735" y1="102" x2="684" y2="102" stroke="var(--muted)" stroke-width="1.5" marker-end="url(#arrow)"/>
+            <text x="706" y="117" text-anchor="middle" fill="var(--muted)" font-size="10">动作包</text>
+
+            <line x1="540" y1="148" x2="540" y2="178" stroke="var(--muted)" stroke-width="1.5" marker-end="url(#arrow)"/>
+            <text x="498" y="168" text-anchor="middle" fill="var(--muted)" font-size="10">3图+状态+历史</text>
+            <line x1="614" y1="182" x2="614" y2="152" stroke="var(--primary)" stroke-width="1.8" marker-end="url(#arrow-p)"/>
+            <text x="665" y="168" text-anchor="middle" fill="var(--primary)" font-size="10">下一步子指令</text>
+          </svg>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="flex-between" style="margin-bottom:12px">
+          <h2 style="margin:0">五阶段比赛推进清单（勾选自动保存）</h2>
+          <button id="reset-progress" class="btn-sm">重置勾选</button>
+        </div>
+        <div class="section-stack">
+          <div class="subcard section-stack">
+            <div class="c-primary" style="font-size:12px;font-weight:700">阶段 1：准备与环境核查</div>
+            <label class="chk"><input type="checkbox" class="task-check" data-id="s1-1"/><span>获取现场机器人 IP、WebUI 地址、WALLX API 地址与鉴权头（或提前发邮件至 <code>wallxapi@x2robot.com</code> 申请 Key）。</span></label>
+            <label class="chk"><input type="checkbox" class="task-check" data-id="s1-2"/><span>打开 <code>http://机器人IP:9000</code>（Portainer）确认 client 版本 <code>≥ v00.13.15</code>；浏览器打开 <code>http://机器人IP/</code> 选“本地环境”，检查三路相机画面与机械臂状态正常。</span></label>
+          </div>
+          <div class="subcard section-stack">
+            <div class="c-primary" style="font-size:12px;font-weight:700">阶段 2：跑通 WALLX 直连基线</div>
+            <label class="chk"><input type="checkbox" class="task-check" data-id="s2-1"/><span>编写单 Case 任务 JSON（<code>local_&lt;任务ID&gt;.json</code>，<code>mode: "benchmark"</code>），校验语法后 <code>scp</code> 到 <code>/home/xr/diversity/</code>。</span></label>
+            <label class="chk"><input type="checkbox" class="task-check" data-id="s2-2"/><span>在 WebUI 选任务 → 编辑模型配置（<code>EndPose</code> + <code>sync</code> + 同步参数 + 鉴权）→ 运行固定指令直连，记录基线。</span></label>
+          </div>
+          <div class="subcard section-stack">
+            <div class="c-primary" style="font-size:12px;font-weight:700">阶段 3：打通本地 Harness 透传</div>
+            <label class="chk"><input type="checkbox" class="task-check" data-id="s3-1"/><span>在自己电脑解压 <code>participant-guide-demo.zip</code>，安装依赖并运行离线单测 <code>python -m unittest -v test_harness.py</code> 全部通过。</span></label>
+            <label class="chk"><input type="checkbox" class="task-check" data-id="s3-2"/><span>启动 <code>python harness.py --host &lt;本机局域网IP&gt; --port 8001 --passthrough</code>，WebUI 模型地址改填 <code>ws://&lt;本机IP&gt;:8001</code>，验证终端打印 <code>event=chunk</code> 且机器人正常动作。</span></label>
+          </div>
+          <div class="subcard section-stack">
+            <div class="c-primary" style="font-size:12px;font-weight:700">阶段 4：接入视觉 Agent 与工程化闭环（核心提分）</div>
+            <label class="chk"><input type="checkbox" class="task-check" data-id="s4-1"/><span>配置视觉模型（<code>AGENT_CHAT_URL / AGENT_MODEL / AGENT_API_KEY</code>），去掉 <code>--passthrough</code>，实现按阶段切换短指令。</span></label>
+            <label class="chk"><input type="checkbox" class="task-check" data-id="s4-2"/><span>升级 Harness：加入任务状态机、显式记忆（D2 遮挡药瓶位置 / D4 汉诺塔盘序）、基于 <code>extra_state</code> 电流+视觉的抓取/失败恢复逻辑。</span></label>
+          </div>
+          <div class="subcard section-stack">
+            <div class="c-success" style="font-size:12px;font-weight:700">阶段 5：A 榜泛化压测 & 锁定 B 榜唯一出战 Demo</div>
+            <label class="chk"><input type="checkbox" class="task-check" data-id="s5-1"/><span>系统自测 6 类 Case（位置变化、人为干扰、相似物、换桌垫），合理使用 A 榜 3 次官方评测验证真实得分。</span></label>
+            <label class="chk"><input type="checkbox" class="task-check" data-id="s5-2"/><span>对比各 Demo 的<strong>稳定得分 × K 值</strong>，评估是否切 RTC 异步提速，最终敲定唯一出战 B 榜的 Demo。</span></label>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>Harness 六大高分优化方向</h2>
+        <div class="grid-3" style="font-size:12px">
+          <div class="subcard"><strong>1. 精准子目标拆解</strong><div class="muted" style="margin-top:4px">VLA 擅长短、具体的单一物理指令。让 Agent 盯着三路图逐阶段切子指令，避免把整段长任务直接扔给 VLA。</div></div>
+          <div class="subcard"><strong>2. 结构化记忆与状态机</strong><div class="muted" style="margin-top:4px"><strong>D2 遮挡取瓶</strong>靠遮挡前记录的槽位；<strong>D4 汉诺塔</strong>靠代码维护 3 柱盘序彻底杜绝违规扣分。</div></div>
+          <div class="subcard" style="border-color:var(--warning)"><strong class="c-warning">3. 视觉 + 关节电流接触感知</strong><div class="muted" style="margin-top:4px">无触觉传感器，但 client 报文 <code>extra_state.follow1/2_joints_cur</code> 带实时关节与夹爪力矩电流，可用于判断抓紧/空抓/卡死。</div></div>
+          <div class="subcard"><strong>4. 失败识别与纠错恢复</strong><div class="muted" style="margin-top:4px">区分抓空、掉落、放偏或 Case 5 人为打乱。充分利用 8 分钟内允许自纠错，限制单步重试次数并支持回退重来。</div></div>
+          <div class="subcard"><strong>5. 调度频率与延迟控制</strong><div class="muted" style="margin-top:4px">用 <code>--agent-every N</code> 控制 VLM 调用频率（或后台异步更新视觉状态），避免每轮同步等 VLM 拖垮总耗时。</div></div>
+          <div class="subcard"><strong>6. 完成判定与日志复盘</strong><div class="muted" style="margin-top:4px">Agent 输出“完成”<strong>不会</strong>停机；完成后需保持安全稳定状态，保存指令/状态/耗时日志方便对比复盘。</div></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 4 ==================== -->
+    <section id="tab-tech" class="tab-panel hidden section-stack">
+      <div class="grid-4" style="font-size:12px">
+        <div class="card"><div class="muted">WALLX 云端地址</div><div class="mono" style="font-weight:700;margin-top:4px;word-break:break-all">wss://maas-api.x2robot.com/v1/vla/wallx</div></div>
+        <div class="card"><div class="muted">本体标识（必须小写）</div><div class="mono" style="font-weight:700;margin-top:4px">quanta_x1_pro/gripper-g</div><div class="muted" style="margin-top:2px">G 夹爪 [0, 1.526] ｜ H 夹爪实机核对</div></div>
+        <div class="card"><div class="muted">任务 JSON 宿主机路径</div><div class="mono" style="font-weight:700;margin-top:4px">/home/xr/diversity/</div><div class="muted" style="margin-top:2px">命名 <code>local_&lt;任务ID&gt;.json</code></div></div>
+        <div class="card"><div class="muted">WebUI & 容器管理</div><div class="mono" style="font-weight:700;margin-top:4px">IP/ ｜ IP:9000</div><div class="muted" style="margin-top:2px">admin / xsquarerobot · ≥ v00.13.15</div></div>
+      </div>
+
+      <div class="card" style="overflow-x:auto">
+        <h2>两种推理模式对比：Sync（同步）vs RTC（异步流畅）</h2>
+        <table style="min-width:640px">
+          <thead><tr><th>维度</th><th>同步模式（<code>sync</code>，推荐起步）</th><th>RTC 异步模式（<code>training_time_rtc</code>，进阶提速）</th></tr></thead>
+          <tbody>
+            <tr><td><strong>运行逻辑</strong></td><td>采观测 → 请求 32 帧 → 全部执行完 → 再采下一轮（每段间停顿 1 次推理耗时）。</td><td>相邻帧间隔 ~33.7ms，每轮仅下发前 <strong>6 帧</strong>（~0.2s），同时用上轮未执行帧衔接下一轮预测。</td></tr>
+            <tr><td><strong>关键参数</strong></td><td><code>infer_type: "sync"</code>, <code>action_horizon: 32</code>, <code>control_dt: 0.005</code>, <code>interpolate_multiplier: 8</code></td><td><code>infer_type: "async"</code>, <code>algorithm: "training_time_rtc"</code>, <code>execute_horizon: 6</code>, <code>inference_delay: 4</code>（仅 1~4）</td></tr>
+            <tr><td><strong>协议注意</strong></td><td>不要携带 <code>use_rtc / inference_delay / prev_action_chunk</code>。官方 <code>harness.py</code> 默认适配此模式。</td><td>第 1 帧不带 RTC；第 2 帧起 <code>prev_action_chunk</code> 保留第 0 帧 + 下标 6 往后（服务端丢第 0 帧）。</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="card">
+        <h2>WALLX WebSocket 协议核心要点（MessagePack + msgpack-numpy）</h2>
+        <div class="grid-2" style="font-size:12px">
+          <div class="subcard">
+            <div class="c-primary" style="font-weight:700;margin-bottom:6px">请求关键规则</div>
+            <ul class="muted">
+              <li>连接后<strong>先读 1 帧 metadata</strong>（验证 <code>wall-x</code> / <code>2610-dualhead-v2</code>），再循环收发。</li>
+              <li><code>normalization</code> 固定 <code>"provided"</code>；<code>instruction</code> 非空字符串。</li>
+              <li><code>observation.images</code> 必含三路：<code>front</code>、<code>left_wrist</code>、<code>right_wrist</code>（JPEG bytes 或 Base64）。</li>
+              <li><code>state.left_ee / right_ee</code>：绝对 <code>position[x,y,z]</code>（米）、<code>rotation_rpy[r,p,y]</code>（弧度，<code>Rz·Ry·Rx</code>）、标量 <code>gripper</code>。</li>
+              <li><strong>强烈建议关闭头/升降/底盘：</strong><code>"return_body": {"car_pose": false, "head_pose": false, "lift": false}</code>。</li>
+            </ul>
+          </div>
+          <div class="subcard">
+            <div class="c-success" style="font-weight:700;margin-bottom:6px">响应与额外字段</div>
+            <ul class="muted">
+              <li>响应含 <code>actions.left_ee / right_ee</code>，每臂 <strong>32 帧</strong>：<code>position[32,3]</code>、<code>rotation_rpy[32,3]</code>、<code>gripper[32]</code>（第 31 行重复第 30 行）。</li>
+              <li>双臂同一下标对应同一时刻，Harness 需保留完整回复字段（含 timing/error）。</li>
+              <li><code>observation.extra_state</code> 含 <code>follow1/2_joints_cur</code>（电流/力矩）、<code>joints_dev</code>（速度），可供 Harness 使用。</li>
+              <li><code>use_agent: true</code> 可测试官方内置云端 agent 作为对比基线。</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+
+      <div class="grid-2">
+        <div class="card" style="display:flex;flex-direction:column">
+          <div class="flex-between" style="margin-bottom:8px">
+            <h3>1. 最小任务 JSON（<code>local_my_task_benchmark.json</code>）</h3>
+            <button class="btn-sm copy-btn" data-target="code-json">复制</button>
+          </div>
+          <pre><code id="code-json">{
+  "mode": "benchmark",
+  "task_name": "my_demo_task",
+  "model": {
+    "config_name": "my_wallx_config",
+    "deploy": "lan",
+    "model_address": "wss://maas-api.x2robot.com/v1/vla/wallx",
+    "robot_type": "DESKTOP",
+    "mode_type": "EndPose",
+    "infer_type": "sync",
+    "infer_params": {
+      "action_horizon": 32,
+      "control_dt": 0.005,
+      "interpolate_multiplier": 8,
+      "async_params": {
+        "api_schema": "public_v2",
+        "embodiment": "quanta_x1_pro/gripper-g",
+        "normalization": "provided",
+        "control_context": "masked"
+      }
+    }
+  },
+  "data": [
+    {
+      "case_id": 1,
+      "instruction": "Pick up the spoon and place it in the bowl.",
+      "image_path": "",
+      "env_description": { "note": "初始摆放说明" },
+      "scores_dict": { "步骤1": 3, "步骤2": 7 },
+      "timeout": 480
+    }
+  ]
+}</code></pre>
+        </div>
+
+        <div class="card" style="display:flex;flex-direction:column">
+          <div class="flex-between" style="margin-bottom:8px">
+            <h3>2. 上传任务 & 本地启动 Harness</h3>
+            <button class="btn-sm copy-btn" data-target="code-harness">复制</button>
+          </div>
+          <pre><code id="code-harness"># 校验 JSON 并上传到机器人（替换现场机器人 IP）
+python3 -m json.tool local_my_task_benchmark.json > /dev/null
+scp local_my_task_benchmark.json xr@&lt;机器人IP&gt;:/home/xr/diversity/
+
+# 本地准备环境与离线测试
+python3 -m venv .venv && source .venv/bin/activate
+python -m pip install -r requirements.txt
+python -m unittest -v test_harness.py
+
+# 配置 WALLX 地址与鉴权头（仅 Harness 使用）
+export WALLX_ENDPOINT="wss://maas-api.x2robot.com/v1/vla/wallx"
+export WALLX_HEADERS_FILE=/path/to/wallx-headers.json
+
+# 第一步：先测透传（填机器人能访问的本机局域网 IP，禁填 localhost！）
+python harness.py --host &lt;本机局域网IP&gt; --port 8001 --passthrough
+
+# 第二步：接入视觉 Agent（独立配置模型与 Key）
+export AGENT_CHAT_URL='https://your-agent-service/v1/chat/completions'
+export AGENT_MODEL='your-vision-model'
+read -r -s AGENT_API_KEY && export AGENT_API_KEY
+python harness.py --host &lt;本机局域网IP&gt; --port 8001 --agent-every 4</code></pre>
+        </div>
+
+        <div class="card" style="display:flex;flex-direction:column">
+          <div class="flex-between" style="margin-bottom:8px">
+            <h3>3. Quanta X1 Pro 终端推理（仅双臂）与手动回零</h3>
+            <button class="btn-sm copy-btn" data-target="code-robot">复制</button>
+          </div>
+          <pre><code id="code-robot"># 进入 client 容器（确认无重复控制节点后再终端调试）
+docker exec -it ex001_client-robot_client-1 bash
+
+# 只动双臂的同步推理（加 --return-body 关闭底盘/头/升降）
+bash /opt/xr/bot/x2robot_client/share/x2robot_client/scripts/start_ex001.sh \
+  --attach \
+  --model-address ws://&lt;本机局域网IP&gt;:8001 \
+  --infer-type sync \
+  --instruction "your instruction" \
+  --embodiment quanta_x1_pro/gripper-g \
+  --return-body '{"car_pose":false,"head_pose":false,"lift":false}' \
+  --infer-params '{"action_horizon":32,"control_dt":0.005,"interpolate_multiplier":8,"async_params":{"api_schema":"public_v2","normalization":"provided","algorithm":"sync"}}' \
+  --home-on-stop
+
+# Quanta X1 Pro 仅双臂手动回零（mode 9 → 1）
+source /opt/xr/bot/setup.bash
+ros2 service call /realtime_controller_manager/switch_controller_mode \
+  protocol/srv/SwitchControllerMode "{mode: 9}"
+ros2 service call /realtime_controller_manager/switch_controller_mode \
+  protocol/srv/SwitchControllerMode "{mode: 1}"</code></pre>
+        </div>
+
+        <div class="card" style="display:flex;flex-direction:column">
+          <div class="flex-between" style="margin-bottom:8px">
+            <h3>4. 录包复盘命令 & 申请 API Key 邮件要素</h3>
+            <button class="btn-sm copy-btn" data-target="code-rec">复制</button>
+          </div>
+          <pre><code id="code-rec"># 终端 A：进入录制容器并开始录包（准备动作时开录，静止30s会自动取消）
+docker exec -it ex001-recorder-1 bash
+source /opt/xr/bot/setup.bash
+bag="demo_$(date +%Y%m%d_%H%M%S)"
+ros2 service call /bag_recorder/recorder_act protocol/srv/RecorderAct \
+  "{act: 1, bag_name: '$bag', bag_process_mode: 1}"
+
+# 终端 A：推理结束后停止录制并封包（/home/xr/bagfiles/bags_local/）
+ros2 service call /bag_recorder/recorder_act protocol/srv/RecorderAct \
+  "{act: 3, bag_name: '$bag', bag_process_mode: 1}"
+
+# -------------------------------------------------------
+# 个人申请 WALLX API Key：发邮件至 wallxapi@x2robot.com
+# 标题：Wall-X API Key 申请 - 姓名 - 机构
+# 正文：姓名、电话、机构、学历、职业、Google Scholar、GitHub、
+#       技术博客、测试环境(真机/仿真)、测试本体(量子1号Pro G/H夹爪)</code></pre>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 5 ==================== -->
+    <section id="tab-troubleshoot" class="tab-panel hidden section-stack">
+      <div class="card">
+        <div class="flex-row">
+          <input id="trouble-search" type="text" style="flex:1;min-width:220px" placeholder="搜索报错或现象（如：localhost、override、401、偏移、夹爪、rtc、bytes、停止）..." />
+          <div class="flex-row" id="trouble-filters">
+            <button class="pill-btn active tf-btn" data-cat="all">全部</button>
+            <button class="pill-btn tf-btn" data-cat="webui">WebUI & 配置</button>
+            <button class="pill-btn tf-btn" data-cat="api">API 报错</button>
+            <button class="pill-btn tf-btn" data-cat="harness">Harness 坑点</button>
+            <button class="pill-btn tf-btn" data-cat="motion">动作/坐标异常</button>
+          </div>
+        </div>
+      </div>
+      <div id="trouble-list" class="grid-2"></div>
+    </section>
+  </main>
+
+  <script>
+    const DEMOS = {
+      D1: {
+        id: "D1", name: "智能桌面整理：掀布、分类归位与擦拭", k: 2.4, maxScore: 144,
+        keyAction: "F3 Surface_Wipe（海绵擦贴桌面擦污渍）", keyRange: "2～3", keyLevels: "1 / 0 / 1 / 1",
+        keyCalc: "2 + (1+0+1+1)/8 × (3 − 2) = 2.375 → 2.4", role: "保底 / 链路验证首选",
+        actions: [
+          { name: "F3 Surface_Wipe (擦污渍)", val: 2.4, levels: "1/0/1/1", isMax: true },
+          { name: "F2 PUSH_DRAWER (推抽屉)", val: 2.1, levels: "1/0/0/0" },
+          { name: "D1 LIFT_CLOTH (掀布)", val: 2.0, levels: "0/0/0/0" },
+          { name: "G1 GRASP (抓物块)", val: 2.0, levels: "0/0/0/0" },
+          { name: "M1 MOVE (移动)", val: 1.0, levels: "0/0/0/0" }
+        ],
+        props: "深蓝毛毡防尘布、红/黄/蓝 3cm 木质方块与圆柱、双格收纳盘、塑料小抽屉、方柄海绵擦、可擦白板笔污渍；主办方相似物：绿色木块等。",
+        criteria: ["掀布：物块全部露出", "归位：物块放入同色格内", "推合：抽屉完全合上", "擦净：裁判目视污渍区无明显残留，海绵放回原处"],
+        tips: [
+          "最适合在第 1 天用来跑通“任务 JSON → 直连 → Harness → 视觉 Agent”完整链路。",
+          "擦拭步骤需保证足够下压力度且不触发过载，可结合关节电流或多次往返擦拭指令提升“目视无残留”成功率。",
+          "K=2.4 理论上限仅 144，适合作为兜底方案，冲刺高排名建议主攻 D3/D4/D5。"
+        ]
+      },
+      D2: {
+        id: "D2", name: "智慧药房配药", k: 3.3, maxScore: 198,
+        keyAction: "L3 Granular_Dispense（倾斜药瓶定量倒木珠）", keyRange: "2～4", keyLevels: "2 / 1 / 1 / 1",
+        keyCalc: "2 + (2+1+1+1)/8 × (4 − 2) = 3.25 → 3.3", role: "中坚候选（强考记忆与计数）",
+        actions: [
+          { name: "L3 Granular_Dispense (定量倒珠)", val: 3.3, levels: "2/1/1/1", isMax: true },
+          { name: "F5 UNSCREW (旋盖)", val: 3.1, levels: "1/0/1/1" },
+          { name: "M_Mem1 RECALL (记忆取瓶)", val: 2.8, levels: "1/0/0/2" },
+          { name: "F2 DRAWER (拉/推药屉)", val: 2.1, levels: "1/0/0/0" },
+          { name: "M1 MOVE (移动)", val: 1.0, levels: "0/0/0/0" }
+        ],
+        props: "滑轨储药抽屉、琥珀色 HDPE 广口药瓶（约 17cm 高，装 1.5cm 棕色木珠）、金属滑盖分装药盒、置盖区标记；主办方相似物：蓝色木珠。",
+        criteria: ["取对瓶：取出处方标签对应的药瓶", "倒对：指定格内木珠粒数正确（多倒可夹出纠正）", "合盖：金属滑盖完全合上", "记忆取瓶：裁判用遮挡板挡住抽屉区域（不挡相机）"],
+        tips: [
+          "“记忆取瓶”是极佳的 Harness 加分点：遮挡前由 VLM 记录各标签药瓶的槽位写入内存，遮挡后直接查表输出指令。",
+          "定量倒木珠极易倒多，但规则明确允许“多倒可夹出纠正”，Agent 每次倒完后数粒数，多则触发夹出子指令。",
+          "注意相似物蓝色木珠的视觉干扰，提示词需明确目标木珠颜色/位置。"
+        ]
+      },
+      D3: {
+        id: "D3", name: "谷物站：倒料、清扫与双臂端盘", k: 3.5, maxScore: 210,
+        keyAction: "C1 Dual_Hold_Move（一侧持簸箕、一侧扫）", keyRange: "2～5", keyLevels: "1 / 1 / 1 / 1",
+        keyCalc: "2 + (1+1+1+1)/8 × (5 − 2) = 3.5 → 3.5", role: "高性价比冲刺候选",
+        actions: [
+          { name: "C1 Dual_Hold_Move (持簸箕清扫)", val: 3.5, levels: "1/1/1/1", isMax: true },
+          { name: "T2 SWEEP (扫珠)", val: 3.3, levels: "1/2/1/1" },
+          { name: "L3 POUR (倒料)", val: 3.0, levels: "1/1/1/1" },
+          { name: "C1 CARRY_TRAY (双臂端盘)", val: 2.8, levels: "0/1/1/0" },
+          { name: "M1 MOVE (移动)", val: 1.0, levels: "0/0/0/0" }
+        ],
+        props: "方形储料罐×2（贴标签）、1.5cm 木珠、军绿硅胶配料碗、双耳实木托盘、小扫帚和平口簸箕、废料盒；主办方加备相似物。",
+        criteria: ["倒料：碗内木珠 ≥ 碗底铺满", "扫净：桌面散落木珠全部进入废料盒", "出餐：托盘整体在出餐区内、碗未翻"],
+        tips: [
+          "没有易碎品、没有液体洒漏风险、没有规则违规扣分，容错比 D4/D5 更友好，同时 K=3.5 上限达 210。",
+          "倒料只要“≥ 碗底铺满”，无需精确到单颗粒数，降低 VLA 控制压力。",
+          "核心难点在“扫净桌面所有散落木珠”：Agent 扫完一轮后需再次巡检桌面，确认无遗漏再端盘。"
+        ]
+      },
+      D4: {
+        id: "D4", name: "汉诺塔套柱装配", k: 3.8, maxScore: 228,
+        keyAction: "M4 Align_Fine（圆盘中心孔对准目标柱）", keyRange: "3～5", keyLevels: "1 / 0 / 1 / 1",
+        keyCalc: "3 + (1+0+1+1)/8 × (5 − 3) = 3.75 → 3.8", role: "主力冲奖候选（高 K + 清晰逻辑）",
+        actions: [
+          { name: "M4 Align_Fine (中心孔对准立柱)", val: 3.8, levels: "1/0/1/1", isMax: true },
+          { name: "F4 SLIDE_ON (套柱下落)", val: 3.5, levels: "0/0/1/1" },
+          { name: "C2 HANDOVER (双臂交接)", val: 2.5, levels: "1/0/1/0" },
+          { name: "M2 AVOID (避障)", val: 2.1, levels: "1/0/0/0" },
+          { name: "M1 MOVE (移动)", val: 1.0, levels: "0/0/0/0" }
+        ],
+        props: "三柱 POM 底座（带导向倒角）、磨砂阶梯圆盘（盘径约 7 / 9.5 / 12cm，标准组间隙配合）；主办方相似物：孔径更小的圆盘。",
+        criteria: ["套好：圆盘完全套进立柱并落到下层上", "严格规则：每次只移一个盘，大盘不能压在小盘上", "扣分项：违规一次扣 1 分（扣完“规则无违规”项为止）"],
+        tips: [
+          "极度契合“Agent 规划 + VLA 执行”范式！移动顺序由 Harness 确定性算法算出绝不出错，VLM 只需看图核对当前盘序及是否被干扰。",
+          "优先向主办方回复圆盘孔与立柱间隙：若紧配合也能稳过，复核为 F4 定级还能进一步拉高 K 值。",
+          "重点测试 Case 6 的“孔径更小的圆盘”，利用底座导向倒角降低卡柱率。"
+        ]
+      },
+      D5: {
+        id: "D5", name: "化学显色实验：旋盖取药、窄口倒液与旋钮控温", k: 4.0, maxScore: 240,
+        keyAction: "L2 Fluid_Pour_Fine（量杯向窄口锥形瓶倒指示液）", keyRange: "3～5", keyLevels: "1 / 1 / 1 / 1",
+        keyCalc: "3 + (1+1+1+1)/8 × (5 − 3) = 4.0 → 4.0", role: "最高上限王牌（风险最高）",
+        actions: [
+          { name: "L2 Fluid_Pour_Fine (窄口倒液)", val: 4.0, levels: "1/1/1/1", isMax: true },
+          { name: "F5 UNSCREW (旋试剂瓶盖)", val: 3.1, levels: "1/0/1/1" },
+          { name: "F5 KNOB (转加热台旋钮)", val: 3.1, levels: "1/0/1/1" },
+          { name: "L3 POWDER (倒固体粉末)", val: 2.8, levels: "1/1/1/0" },
+          { name: "P3 PLACE_FLASK (放置锥形瓶)", val: 2.3, levels: "1/0/1/0" },
+          { name: "M1 MOVE (移动)", val: 1.0, levels: "0/0/0/0" }
+        ],
+        props: "125mL 试剂瓶（红盖小苏打、蓝盖白糖）、加样漏斗、50mL 硼硅玻璃锥形瓶（黄色颈环）、100mL 鹰嘴量杯与低浓度酚酞指示液、双旋钮加热台（默认不通电）、隔热垫；主办方相似物：红盖食盐瓶。",
+        criteria: ["倒药：锥形瓶底可见白色固体", "倒液：量杯倒空、瓶外和桌面无液滴（洒漏 ≤1mL 记一半分）", "旋钮：指针在指定刻度 ±1 格；回零：两旋钮回到 0", "安全默认：未审批前加热台不通电，不考变色"],
+        tips: [
+          "K=4.0 理论上限 240 全队最高，但链路最长，任一环洒漏超 1mL 或打翻玻璃瓶都会重创得分。",
+          "主办方在 A 榜加入了“红盖食盐瓶”干扰红盖小苏打！Agent 必须能读瓶身标签文字，不能只看红蓝瓶盖颜色。",
+          "建议先拿实机测 WALLX 窄口倒液和转旋钮的零样本成功率；若足够稳则冲冠，否则切 D4 或 D3。"
+        ]
+      }
+    };
+
+    const CASE_NAMES = ["Case 1 · 基础完成", "Case 2 · 属性识别", "Case 3 · 多目标/组合", "Case 4 · 加难与位置泛化", "Case 5 · 人为干扰", "Case 6 · 相似物与换桌垫"];
+    const TROUBLES = [
+      { cat: "webui", title: "WebUI 看不到新任务 / 页面仍是旧 Case", cause: "JSON 路径、命名或格式不对，或未结束当前运行就刷新。", fix: "确认 /home/xr/diversity/local_<任务ID>.json、mode=\"benchmark\"、data 非空且 case_id 唯一；先结束当前运行再刷新。" },
+      { cat: "webui", title: "改了任务 JSON 地址，但 WebUI 里地址没变", cause: "WebUI“编辑模型配置”保存到 /home/xr/diversity/local/state/model_overrides.json，优先于 JSON。", fix: "检查覆盖配置或点“恢复默认”后重填（注意恢复默认可能清除 key）。" },
+      { cat: "webui", title: "WebUI“新建任务”建不了推理评测任务", cause: "“新建任务”创建的是数采任务，不是 benchmark 评测任务。", fix: "本地写 mode=\"benchmark\" 的 JSON 后 scp 到 /home/xr/diversity/ 刷新（页面入口仍可能标为“采集”）。" },
+      { cat: "harness", title: "机器人连不上本机 Harness", cause: "WebUI 模型地址填了 localhost / 127.0.0.1，或端口被防火墙拦截。", fix: "用 --host <本机局域网IP> 启动，WebUI 填 ws://<本机局域网IP>:8001，放行端口。" },
+      { cat: "harness", title: "Agent 输出“完成”或关掉 Harness，但机器人不停", cause: "启停与回零由 WebUI/平台掌控，模型文本和断线均不具备停机含义。", fix: "先在 WebUI 点“结束测评推理模式”并提交评分，再退出 Harness；终端调试加 --home-on-stop 或手动 mode 9→1 回零。" },
+      { cat: "harness", title: "报错：Three JPEG Base64 images required", cause: "demo 的 harness.py 校验 images 为 Base64 str，而 Orin 等 client 默认发原始 JPEG bytes。", fix: "修改校验逻辑同时接受 bytes 与 Base64 str，WALLX API 两者皆支持。" },
+      { cat: "harness", title: "401 / 403 鉴权失败，或两个 API Key 混用", cause: "WALLX 与视觉 Agent 是两套独立服务。", fix: "连本地 Harness 时 WebUI 不填云端 key；Harness 用 WALLX_HEADERS_FILE 连 WALLX，用 AGENT_API_KEY 连 VLM。" },
+      { cat: "harness", title: "VLM Agent 响应太慢，拖垮总耗时", cause: "同步等待视觉模型阻塞了动作请求。", fix: "调大 --agent-every N 或改后台异步线程更新视觉状态；压缩发送给 VLM 的图像分辨率。" },
+      { cat: "api", title: "unknown_embodiment", cause: "本体名拼错或大小写不对（如 gripper-G）。", fix: "全小写：quanta_x1_pro/gripper-g 或 quanta_x1_pro/gripper-h。" },
+      { cat: "api", title: "missing_field / image_decode_failed / mixed_schema / normalization_conflict", cause: "字段缺失、图像非合法 JPEG、新旧字段混写或使用了 rotation_6d。", fix: "按 public_v2 构造，固定 normalization=\"provided\"，三路图齐备，姿态用 rotation_rpy。" },
+      { cat: "api", title: "rtc_delay_exceeds_training", cause: "RTC 模式下 inference_delay 填了 5 或 6。", fix: "inference_delay 只能是 1、2、3 或 4（推荐 4），execute_horizon 才是 6。" },
+      { cat: "api", title: "Orin 相机不可用 / 握手后无动作", cause: "用了有问题的 v00.13.09/10 镜像，或未先读 metadata 握手帧。", fix: "Portainer 升级至 ≥ v00.13.15；连接后先收 1 帧 metadata，首轮超时留足 60s。" },
+      { cat: "motion", title: "机器人运动方向反了或跑偏（坐标系朝向）", cause: "轴朝向、单位或欧拉角顺序不一致。", fix: "确认米 + 弧度，rotation_rpy=[r,p,y] 对应 Rz·Ry·Rx，单轴低速核对。" },
+      { cat: "motion", title: "抓取点固定偏移（原点 vs TCP）", cause: "基座原点或法兰到 TCP 偏移不一致。", fix: "两不同手腕姿态测同一点：偏差随手腕转查 TCP，固定方向偏查原点。" },
+      { cat: "motion", title: "夹爪反着动或出现 grip_check.status=\"clipped\"", cause: "量程映射或开闭方向错误（注意 H 夹爪文档有 4.6 与 5.5 两处写法，G 夹爪统一 1.526）。", fix: "用全开、全闭、中间开度三点核对映射关系。" },
+      { cat: "motion", title: "Quanta X1 Pro 头/升降/底盘乱动", cause: "这三部分未充分测试且未在请求里关闭返回动作。", fix: "加 return_body: {\"car_pose\": false, \"head_pose\": false, \"lift\": false} 只动双臂。" }
+    ];
+
+    // Theme toggle
+    const themeBtn = document.getElementById("theme-toggle");
+    if (localStorage.getItem("bright2026_theme") === "dark") document.documentElement.setAttribute("data-theme", "dark");
+    themeBtn.addEventListener("click", () => {
+      const isDark = document.documentElement.getAttribute("data-theme") === "dark";
+      document.documentElement.setAttribute("data-theme", isDark ? "light" : "dark");
+      localStorage.setItem("bright2026_theme", isDark ? "light" : "dark");
+    });
+
+    // Tabs
+    const tabBtns = document.querySelectorAll(".tab-btn");
+    const tabPanels = document.querySelectorAll(".tab-panel");
+    tabBtns.forEach(btn => btn.addEventListener("click", () => {
+      tabBtns.forEach(b => b.classList.toggle("active", b === btn));
+      tabPanels.forEach(p => p.classList.toggle("hidden", p.id !== "tab-" + btn.dataset.tab));
+    }));
+
+    // Score Simulator
+    const simSlidersEl = document.getElementById("sim-sliders");
+    const simDemoEl = document.getElementById("sim-demo");
+    const caseScores = [10, 9, 8, 8, 7, 6];
+    simSlidersEl.innerHTML = CASE_NAMES.map((label, idx) => `
+      <div class="subcard">
+        <div class="flex-between" style="font-size:12px;margin-bottom:4px">
+          <span class="muted">${label}</span>
+          <span class="mono" style="font-weight:700" id="score-val-${idx}">${caseScores[idx]} / 10</span>
+        </div>
+        <input type="range" min="0" max="10" step="1" value="${caseScores[idx]}" data-idx="${idx}" class="sim-range" />
+      </div>
+    `).join("");
+    document.querySelectorAll(".sim-range").forEach(inp => inp.addEventListener("input", e => {
+      const i = Number(e.target.dataset.idx);
+      caseScores[i] = Number(e.target.value);
+      document.getElementById("score-val-" + i).textContent = `${caseScores[i]} / 10`;
+      updateSim();
+    }));
+    function updateSim() {
+      const demo = DEMOS[simDemoEl.value];
+      const raw = caseScores.reduce((a, b) => a + b, 0);
+      const total = raw * demo.k;
+      document.getElementById("sim-raw").textContent = `${raw} / 60`;
+      document.getElementById("sim-k").textContent = demo.k.toFixed(1);
+      document.getElementById("sim-total").textContent = total.toFixed(1);
+      document.getElementById("sim-cap").textContent = `/ ${demo.maxScore.toFixed(1)} 上限`;
+      document.getElementById("sim-equiv").innerHTML = Object.values(DEMOS).filter(d => d.id !== demo.id).map(d => {
+        const needed = total / d.k;
+        const ok = needed <= 60;
+        return `<div class="flex-between"><span>${d.id} (K=${d.k.toFixed(1)})</span><span class="${ok ? '' : 'c-error'}">${ok ? `需 ${needed.toFixed(1)} / 60 分` : `不可能超过 (上限 ${d.maxScore})`}</span></div>`;
+      }).join("");
+    }
+    simDemoEl.addEventListener("change", updateSim);
+    updateSim();
+
+    // Demos
+    let activeDemoId = "D4";
+    function renderDemos() {
+      document.getElementById("demo-summary-body").innerHTML = Object.values(DEMOS).map(d => `
+        <tr class="clickable ${d.id === activeDemoId ? 'row-active' : ''}" data-select-demo="${d.id}">
+          <td><strong>${d.id} · ${d.name.split("：")[0]}</strong></td>
+          <td class="mono c-primary"><strong>${d.k.toFixed(1)}</strong></td>
+          <td class="mono">${d.maxScore} 分</td>
+          <td>${d.keyAction}</td>
+          <td class="muted">${d.criteria[0]}</td>
+          <td><span class="tag">${d.role}</span></td>
+        </tr>
+      `).join("");
+      document.getElementById("demo-pills").innerHTML = Object.values(DEMOS).map(d => `
+        <button data-select-demo="${d.id}" class="pill-btn ${d.id === activeDemoId ? 'active' : ''}">${d.id} · K=${d.k.toFixed(1)}</button>
+      `).join("");
+      document.querySelectorAll("[data-select-demo]").forEach(el => el.addEventListener("click", () => {
+        activeDemoId = el.dataset.selectDemo;
+        renderDemos();
+      }));
+
+      const d = DEMOS[activeDemoId];
+      document.getElementById("demo-detail-card").innerHTML = `
+        <div class="flex-between" style="padding-bottom:12px;border-bottom:1px solid var(--border)">
+          <div>
+            <div class="flex-row"><span class="badge">${d.id}</span><h2 style="margin:0">${d.name}</h2></div>
+            <div class="muted" style="margin-top:4px">决定动作：${d.keyAction}（范围 ${d.keyRange}，档位 ${d.keyLevels}）｜ <code>${d.keyCalc}</code></div>
+          </div>
+          <div style="text-align:right">
+            <div class="muted">锁定 K / 满分上限</div>
+            <div class="mono c-primary" style="font-size:20px;font-weight:800">${d.k.toFixed(1)} <span class="muted">/ ${d.maxScore}分</span></div>
+          </div>
+        </div>
+        <div class="grid-2">
+          <div class="section-stack">
+            <div style="font-size:12px;font-weight:700">原子动作难度拆解（满分刻度 5.0）</div>
+            ${d.actions.map(a => `
+              <div>
+                <div class="flex-between" style="font-size:12px;margin-bottom:4px">
+                  <span class="${a.isMax ? 'c-primary' : ''}" style="${a.isMax ? 'font-weight:700' : ''}">${a.name} ${a.isMax ? '★ 决定K' : ''}</span>
+                  <span class="mono">${a.val.toFixed(1)} <span class="muted">(${a.levels})</span></span>
+                </div>
+                <div class="bar-track"><div class="bar-val" style="width:${(a.val/5)*100}%;background:${a.isMax ? 'var(--primary)' : 'var(--bar2)'}"></div></div>
+              </div>
+            `).join("")}
+          </div>
+          <div class="section-stack" style="font-size:12px">
+            <div class="subcard"><strong>自备道具与相似物</strong><div class="muted" style="margin-top:4px">${d.props}</div></div>
+            <div class="subcard"><strong>评分判定标准</strong><ul class="muted" style="margin-top:4px">${d.criteria.map(c => `<li>${c}</li>`).join("")}</ul></div>
+            <div class="subcard" style="border-color:var(--primary)"><strong class="c-primary">工程落地建议</strong><ul style="margin-top:4px">${d.tips.map(t => `<li>${t}</li>`).join("")}</ul></div>
+          </div>
+        </div>
+      `;
+    }
+    renderDemos();
+
+    // Copy buttons
+    document.querySelectorAll(".copy-btn").forEach(btn => btn.addEventListener("click", async () => {
+      const text = document.getElementById(btn.dataset.target).textContent;
+      try {
+        await navigator.clipboard.writeText(text);
+        btn.textContent = "已复制 ✓";
+        setTimeout(() => btn.textContent = "复制", 1500);
+      } catch {
+        btn.textContent = "请手动复制";
+        setTimeout(() => btn.textContent = "复制", 1500);
+      }
+    }));
+
+    // Troubleshoot
+    let activeCat = "all";
+    const catLabels = { webui: "WebUI & 配置", api: "API 报错", harness: "Harness 坑点", motion: "动作/坐标异常" };
+    const tSearch = document.getElementById("trouble-search");
+    function renderTroubles() {
+      const q = tSearch.value.trim().toLowerCase();
+      const rows = TROUBLES.filter(t => (activeCat === "all" || t.cat === activeCat) && (!q || (t.title + t.cause + t.fix).toLowerCase().includes(q)));
+      document.getElementById("trouble-list").innerHTML = rows.length ? rows.map(t => `
+        <div class="card" style="font-size:12px">
+          <div class="flex-between" style="margin-bottom:6px"><strong>${t.title}</strong><span class="tag">${catLabels[t.cat]}</span></div>
+          <div class="muted" style="margin-bottom:6px"><strong>原因：</strong>${t.cause}</div>
+          <div class="subcard"><strong class="c-success">解决：</strong>${t.fix}</div>
+        </div>
+      `).join("") : `<div class="card muted" style="grid-column:1/-1;text-align:center">没有匹配的条目。</div>`;
+    }
+    document.querySelectorAll(".tf-btn").forEach(btn => btn.addEventListener("click", () => {
+      activeCat = btn.dataset.cat;
+      document.querySelectorAll(".tf-btn").forEach(b => b.classList.toggle("active", b === btn));
+      renderTroubles();
+    }));
+    tSearch.addEventListener("input", renderTroubles);
+    renderTroubles();
+
+    // Progress checklist
+    const SKEY = "bright2026_lirui_progress_v1";
+    const checks = document.querySelectorAll(".task-check");
+    function syncUI() {
+      const done = Array.from(checks).filter(c => c.checked).length;
+      document.getElementById("global-progress-text").textContent = `${done}/${checks.length}`;
+      document.getElementById("global-progress-bar").style.width = `${Math.round((done / checks.length) * 100)}%`;
+    }
+    try {
+      const saved = JSON.parse(localStorage.getItem(SKEY) || "{}");
+      checks.forEach(c => c.checked = Boolean(saved[c.dataset.id]));
+    } catch {}
+    syncUI();
+    checks.forEach(c => c.addEventListener("change", () => {
+      const st = {};
+      checks.forEach(x => st[x.dataset.id] = x.checked);
+      try { localStorage.setItem(SKEY, JSON.stringify(st)); } catch {}
+      syncUI();
+    }));
+    document.getElementById("reset-progress").addEventListener("click", () => {
+      checks.forEach(c => c.checked = false);
+      try { localStorage.removeItem(SKEY); } catch {}
+      syncUI();
+    });
+  </script>
+</body>
+</html>

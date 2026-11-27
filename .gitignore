@@ -1,0 +1,29 @@
+# Secrets & local API keys (NEVER commit)
+gptapi.txt
+dsapi.txt
+.env
+.env.*
+!.env.example
+!agent_harness/.env.example
+agent_harness/.env.local
+*.pem
+*.key
+
+# Python virtual environment & caches
+.venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+
+# OS & editor files
+.DS_Store
+.vscode/
+.idea/
+
+# Large competition archives (share via cloud drive if needed)
+*.zip
+
+# Raw per-run robot logs & camera frames (keep EXPERIMENT_LOG.md)
+logs/*
+!logs/EXPERIMENT_LOG.md
