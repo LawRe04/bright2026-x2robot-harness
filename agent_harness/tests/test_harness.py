@@ -156,7 +156,7 @@ class DualSystemRelayTests(unittest.IsolatedAsyncioTestCase):
                 received_upstream.append(unpack(frame))
                 await ws.send(reply_frame)
 
-        task = build_task_spec("D3", case_id=1)  # 5 stages
+        task = build_task_spec("D3", case_id=1)  # 2 stages: POUR_COCOA -> RETURN_CONTAINER
         agent = MockSystem2Agent(complete_after_verifies=1, delay_sec=0.01)
         # Verify default confirm_required=1 advances even with low confidence (no confidence threshold)
         orig_verify = agent.verify_option
@@ -206,10 +206,57 @@ class DualSystemRelayTests(unittest.IsolatedAsyncioTestCase):
             self.assertIsInstance(received_upstream[1]["observation"]["images"]["front"], str)
             self.assertTrue(received_upstream[2].get("use_rtc"))
             instructions = [r["instruction"] for r in received_upstream]
-            self.assertTrue(any("MOVE_BOWL_TO_TRAY" in s for s in instructions))
-            self.assertTrue(any("POUR_GRAIN" in s for s in instructions))
+            self.assertTrue(any("POUR_COCOA" in s for s in instructions))
+            self.assertTrue(any("RETURN_CONTAINER" in s for s in instructions))
             self.assertGreaterEqual(len(agent.plan_calls), 2)
             self.assertGreaterEqual(len(agent.verify_calls), 2)
+
+    def test_d3_cases_1_to_6_specs(self):
+        expected_stages = {
+            1: ["POUR_COCOA", "RETURN_CONTAINER"],
+            2: ["IDENTIFY_AND_POUR_OATS", "RETURN_CONTAINER"],
+            3: ["SWEEP_AND_DUMP", "RETURN_TOOLS", "CARRY_TRAY"],
+            4: ["IDENTIFY_AND_POUR_COCOA", "RETURN_CONTAINER", "SWEEP_AND_DUMP", "CARRY_TRAY"],
+            5: ["IDENTIFY_AND_POUR_OATS", "RETURN_CONTAINER", "SWEEP_ROUND_1", "REINSPECT_AND_SWEEP_DISTURBANCE", "CARRY_TRAY"],
+            6: ["IDENTIFY_AND_POUR_COCOA", "RETURN_CONTAINER", "SWEEP_BROWN_ONLY", "CARRY_TRAY"],
+        }
+        expected_instructions = {
+            1: "把可可颗粒倒进配料碗，罐子放回。",
+            2: "点单：燕麦。倒进配料碗，罐子放回。",
+            3: "把桌上的木珠扫进簸箕倒进废料盒，再把托盘端到出餐区。",
+            4: "点单：可可。倒料，扫净桌面，端盘出餐。",
+            5: "点单：燕麦。倒料，扫净桌面，端盘出餐。",
+            6: "点单：可可。倒料，扫净棕色木珠，端盘出餐；蓝色木珠不要扫。",
+        }
+        hardcoded_side_tokens = ("左后", "右后", "左前", "右前", "左侧", "右侧")
+
+        for cid in range(1, 7):
+            spec = build_task_spec("D3", case_id=cid)
+            self.assertEqual(spec.demo_id, "D3")
+            self.assertEqual(spec.case_id, cid)
+            self.assertAlmostEqual(spec.k_value, 3.5)
+            self.assertEqual([s.stage_id for s in spec.stages], expected_stages[cid])
+            self.assertIn(expected_instructions[cid], spec.goal_summary)
+            # Layout-agnostic: default VLA instructions must never hardcode fixed left/right coordinates
+            for st in spec.stages:
+                for tok in hardcoded_side_tokens:
+                    self.assertNotIn(tok, st.default_instruction_zh)
+
+        # Case 2/4/5/6 require label reading via crop_zoom
+        for cid in (2, 4, 5, 6):
+            rules_text = "\n".join(build_task_spec("D3", case_id=cid).hard_rules)
+            self.assertIn("crop_zoom", rules_text)
+
+        # Case 2 protects cocoa jar; Case 3 skips pouring; Case 5 mandates disturbance re-inspection; Case 6 avoids blue bead on wood-grain mat
+        self.assertIn("可可", "\n".join(build_task_spec("D3", case_id=2).hard_rules))
+        self.assertIn("不需要倒料", "\n".join(build_task_spec("D3", case_id=3).hard_rules))
+        self.assertIn("新撒", "\n".join(build_task_spec("D3", case_id=5).hard_rules))
+        c6_text = build_task_spec("D3", case_id=6).goal_summary + "\n".join(build_task_spec("D3", case_id=6).hard_rules)
+        self.assertIn("蓝色木珠", c6_text)
+        self.assertIn("浅木纹桌垫", c6_text)
+
+        with self.assertRaises(ValueError):
+            build_task_spec("D3", case_id=7)
 
     def test_freeze_idle_arm_actions(self):
         jpg = make_dummy_jpeg()
@@ -269,10 +316,10 @@ class DualSystemRelayTests(unittest.IsolatedAsyncioTestCase):
             if model == agent.verifier_model:
                 return {"status": "completed", "holding": "none", "confidence": 0.4, "reason": "ok"}
             return {
-                "next_stage_id": "POUR_GRAIN",
+                "next_stage_id": "RETURN_CONTAINER",
                 "active_arm": "right",
-                "vla_instruction": "抓起右侧白色小方盒",
-                "post_condition": "已抬起",
+                "vla_instruction": "把空储料罐放回桌面并松开夹爪",
+                "post_condition": "已放回",
                 "task_completed": False,
                 "reason": "ok",
             }
@@ -290,12 +337,12 @@ class DualSystemRelayTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("stage_start_front", captured[0]["user_content"][0]["text"])
 
         plan = agent.ground_and_plan(images, {}, bb, mode="substep_done")
-        self.assertEqual(plan.next_stage_id, "POUR_GRAIN")
+        self.assertEqual(plan.next_stage_id, "RETURN_CONTAINER")
         self.assertEqual(captured[1]["reasoning_effort"], "xhigh")
         self.assertIn("stage_start_front", captured[1]["user_content"][0]["text"])
 
         # Advancing/jumping stage clears stage_start_front until refreshed by relay
-        bb.jump_to_stage("POUR_GRAIN", instruction=plan.vla_instruction)
+        bb.jump_to_stage("RETURN_CONTAINER", instruction=plan.vla_instruction)
         self.assertIsNone(bb.stage_start_front)
 
     async def test_verify_completed_pauses_vla_until_planner_finishes(self):
@@ -345,13 +392,13 @@ class DualSystemRelayTests(unittest.IsolatedAsyncioTestCase):
                     await client.send(pack(make_observation(jpg, pos_x=0.35)))
                     await client.recv()
                     await asyncio.sleep(0.03)  # let verify finish & clear planner_ready
-                    # Chunk 2 arrives during planner sleep: must wait and then send POUR_GRAIN (not MOVE_BOWL_TO_TRAY)
+                    # Chunk 2 arrives during planner sleep: must wait and then send RETURN_CONTAINER (not POUR_COCOA)
                     await client.send(pack(make_observation(jpg, pos_x=0.37)))
                     await client.recv()
 
         self.assertEqual(len(received_upstream), 2)
-        self.assertIn("MOVE_BOWL_TO_TRAY", received_upstream[0]["instruction"])
-        self.assertIn("POUR_GRAIN", received_upstream[1]["instruction"])
+        self.assertIn("POUR_COCOA", received_upstream[0]["instruction"])
+        self.assertIn("RETURN_CONTAINER", received_upstream[1]["instruction"])
 
 
 if __name__ == "__main__":

@@ -158,75 +158,383 @@ def _d2_pharmacy(case_id: int) -> TaskSpec:
 
 
 def _d3_grain_station(case_id: int) -> TaskSpec:
-    return TaskSpec(
-        demo_id="D3",
-        name="谷物站：放碗、倒料、归位、清扫与双臂端盘",
-        k_value=3.5,
-        case_id=case_id,
-        goal_summary="道具角色：白色方形小盒是主储料盒（内装棕色木珠），深棕色圆碗是配料碗，透明方形大罐是废料盒，双耳实木托盘初始位于灰色毛毡区域内（出餐托盘），米白色簸箕与灰色小扫帚是清扫工具。流程：先把深棕色圆碗放入实木托盘并放稳 → 再抓起装有棕色木珠的白色方形小盒将木珠全部倒入托盘内的深棕色圆碗 → 将倒空的白色方形小盒放回托盘外的桌面（不挡托盘提手即可）并松开 → 若桌面有散落木珠则用簸箕和扫帚扫入透明方形废料盒（无散落直接跳过）→ 最后双手端起实木托盘，平稳将其完全端出灰色毛毡区域外并稳妥放在非灰色桌面上（保持圆碗不翻倒）。",
-        hard_rules=[
-            "所有物体的位置与方位完全以当前三路实时画面为准，不预设左右或前后；首帧须在 world_memory 中记录各物体与灰色毛毡区域的初始位置",
-            "单臂操作时按目标物体当前所在一侧就近选臂，避免跨托盘硬伸手；指令中只写动作与目标物体，不提闲置手臂或无关废料盒",
-            "vla_instruction 必须用自然动词短句（抓起/放到/倒入/倒扣/扫进/端起），严禁写“爪尖移到某沿正上方”等几何描述",
-            "透明方形大罐是废料盒，倒料阶段勿触碰；主料木珠在白色方形小盒内",
-            "归位阶段（RETURN_BOX）宽松验收：只要倒空的白色方形小盒已离开实木托盘、稳稳放在托盘外侧桌面上、夹爪已松开且不阻挡托盘两侧提手，即判定归位完成并立即推进，严禁为了对齐原始像素位置反复抓挪把盒子碰下桌边",
-            "倒料防死磕上限：若圆碗内已落入大部分木珠、仅剩极少数(<=3颗)卡角且 retries_in_stage >= 3，先试一次“举高一点再倒扣”或小幅翻腕直控；若仍停滞，推进到 RETURN_BOX 以保住归位与双臂端盘分数",
-            "若桌面无散落木珠，完成 RETURN_BOX 后直接跳过清扫进入 CARRY_TRAY",
-            "双臂端盘（CARRY_TRAY）目标是将实木托盘整体平稳端出灰色毛毡区域外并稳妥放下；单次 run_vla 建议分段执行（max_chunks=10~14）观察水平度，防止大幅倾斜导致盘内深棕色圆碗滑出或翻倒",
-        ],
-        distractors=["透明方形废料盒（单臂搬碗与倒料阶段勿触碰）", "主办方相似物与 Case 6 换桌垫"],
-        stages=[
-            StageSpec(
-                stage_id="MOVE_BOWL_TO_TRAY",
-                description="就近用单臂抓起深棕色圆碗，平稳放到实木托盘内并松开夹爪",
-                default_instruction_zh="抓起深棕色圆碗放到木托盘里",
-                default_instruction_en="pick up the dark brown bowl and place it inside the wooden tray",
-                post_condition="深棕色圆碗已直立稳放在实木托盘内，夹爪已松开并离开碗沿",
-                active_arm="both",
-                fallback_stage="MOVE_BOWL_TO_TRAY",
-                max_chunks=16,
-            ),
-            StageSpec(
-                stage_id="POUR_GRAIN",
-                description="就近用单臂抓起装满棕色木珠的白色方形小盒，移到实木托盘内的深棕色圆碗上方倾斜倒空所有棕色木珠；若绝大部分已入碗且多次重试仍因腕限位卡住最后 1-3 颗，可用小幅直控翻腕或直接进入 RETURN_BOX",
-                default_instruction_zh="抓起装着木珠的白色小方盒把木珠倒入深棕色圆碗",
-                default_instruction_en="pick up the white square box with brown beads and pour all beads into the dark brown bowl",
-                post_condition="白色方形小盒内的棕色木珠已全部（或绝大部分且无余珠可继续倒出）倒入深棕色圆碗内",
-                active_arm="both",
-                fallback_stage="POUR_GRAIN",
-                max_chunks=16,
-            ),
-            StageSpec(
-                stage_id="RETURN_BOX",
-                description="将倒空的白色方形小盒放回托盘外侧任意空位桌面并松开夹爪（只要已离开托盘、放稳在桌面上且不挡托盘提手即算完成，禁止反复精调原位以免碰落桌边）",
-                default_instruction_zh="把空的白色小方盒放回托盘旁边的桌面并松开夹爪",
-                default_instruction_en="place the empty white square box onto the table outside the tray and release",
-                post_condition="空白色方形小盒已稳稳放在托盘外侧桌面上（不挡提手即可，不要求严格重合原像素），夹爪已松开离开且托盘内只有装满木珠的深棕色圆碗",
-                active_arm="both",
-                fallback_stage="RETURN_BOX",
-                max_chunks=12,
-            ),
-            StageSpec(
-                stage_id="SWEEP_AND_DUMP",
-                description="仅当桌面有散落木珠时用双臂分别持米白色簸箕与灰色小扫帚，将散落木珠扫入簸箕再倒进透明方形废料盒；若桌面无散落木珠请直接跳过进入 CARRY_TRAY",
-                default_instruction_zh="一手拿米白色簸箕贴桌面，一手拿小扫帚把桌面散落木珠扫进簸箕倒进透明废料盒",
-                default_instruction_en="hold the dustpan flat on the table and sweep scattered brown beads into it with the broom then dump into the clear waste box",
-                post_condition="桌面已无散落木珠，扫帚和簸箕已放回桌面",
-                active_arm="both",
-                fallback_stage="SWEEP_AND_DUMP",
-                max_chunks=24,
-            ),
-            StageSpec(
-                stage_id="CARRY_TRAY",
-                description="用双臂握住双耳实木托盘两侧提手，保持水平平稳端起托盘，将其完全端出灰色毛毡区域外并稳妥放在非灰色桌面上（切勿大幅倾斜，确保盘内圆碗不翻倒不滑出）",
-                default_instruction_zh="双手抓住木托盘两侧提手平稳端出灰色毛毡放到旁边桌面",
-                default_instruction_en="grasp both handles of the wooden tray with both hands, lift levelly out of the gray felt zone, and place gently on the table outside",
-                post_condition="实木托盘已完全移出灰色毛毡区域并稳妥放在非灰色桌面上，盘内盛满木珠的深棕色圆碗直立未翻倒且双爪已松开离开",
-                active_arm="both",
-                max_chunks=16,
-            ),
-        ],
+    common_grounding_rules = [
+        "所有物体的外观、位置及区域方位（储料罐、托盘与配料碗、工具区、废料盒、胶带框出餐区、散落木珠）完全以当前三路实时画面为准，严禁预设左右或前后坐标（Case 4 及 B 榜会翻转或重排布局）；首帧先在 update_memory 中记录当前布局",
+        "单臂操作时按目标物体当前所在一侧就近选臂，避免跨桌或跨托盘硬伸手；必要时可用 freeze_arm 锁住闲置手臂",
+        "若本轮允许调用 run_vla，优先使用自然动词短句（抓起/倒入/倒扣/放回/推扫/端起），严禁在 VLA 指令里写“爪尖移到某沿正上方”等几何描述；若本轮禁用 run_vla 或 VLA 卡停，则使用直控动作配合 inspect_depth 闭环视觉伺服完成",
+    ]
+    pour_rules = [
+        "倒料判分标准：配料碗内棕色木珠至少铺满碗底；倒料防死磕：若碗内已铺满且仅剩极少数(<=3颗)卡角重试仍无法倒出，先试一次举高再倒扣或小幅直控翻腕，若仍倒不出即直接进入罐子放回阶段",
+        "放回罐子宽松验收：只要倒空的储料罐稳稳放回托盘外侧桌面、不碰翻配料碗、不阻挡双耳托盘提手且夹爪已松开离开，即判定放回完成，严禁为了对齐原始像素反复抓挪碰倒罐子或碗",
+    ]
+    label_rule = (
+        "双储料罐（12×12×12.5cm，均装棕色木珠）外观相同，必须先调用 crop_zoom 放大读取两罐罐身标签文字（可可 vs 燕麦），确认目标罐位置并写入 update_memory 后再伸手抓取，严禁凭位置猜测或盲抓"
     )
+    sweep_rule = (
+        "清扫判分标准：一手持平口簸箕紧贴桌面、一手持小扫帚将目标棕色木珠推扫进簸箕，再倒入废料盒并将扫帚和簸箕放回工具区；确认废料盒位置后再倾倒，避免倒在盒外"
+    )
+    carry_rule = (
+        "双臂端盘出餐判分标准：双臂握住双耳实木托盘两侧提手，保持水平平稳端至当前画面中的胶带框出餐区内并稳妥放下，确保托盘整体位于出餐框内、配料碗直立未翻倒且双爪已松开离开"
+    )
+
+    if case_id == 1:
+        return TaskSpec(
+            demo_id="D3",
+            name="谷物站 Case1（基础完成）：把可可颗粒倒进配料碗，罐子放回",
+            k_value=3.5,
+            case_id=case_id,
+            goal_summary=(
+                "官方任务指令（原文）：把可可颗粒倒进配料碗，罐子放回。"
+                " 场景：桌上放置 1 个装棕色木珠的方形储料罐（12×12×12.5cm，标签：可可），配料碗放在双耳实木托盘上，另有扫帚/簸箕、废料盒与胶带框出餐区（所有位置以当前实时画面为准）。"
+                " 本 Case 只需倒料并放回罐子，不需要清扫或端盘。"
+                " 打分标准：抓起储料罐 3 分；倒料入碗 4 分；罐子放回 3 分（合计 10 分）。"
+            ),
+            hard_rules=[
+                *common_grounding_rules,
+                *pour_rules,
+                "本 Case 不需要清扫桌面，也不需要端托盘出餐；完成倒料与罐子放回后立即调用 finish_task",
+            ],
+            distractors=["桌面其他工具与容器（扫帚、簸箕、废料盒，本 Case 勿触碰）"],
+            stages=[
+                StageSpec(
+                    stage_id="POUR_COCOA",
+                    description="就近用单臂抓起装有可可木珠的方形储料罐，移到托盘上的配料碗上方倾斜倒料，使碗内木珠至少铺满碗底",
+                    default_instruction_zh="抓起装有可可颗粒的储料罐把木珠倒进配料碗",
+                    default_instruction_en="pick up the cocoa storage jar and pour brown beads into the ingredient bowl",
+                    post_condition="储料罐内的可可棕色木珠已倒入配料碗内（至少铺满碗底），配料碗未翻倒",
+                    active_arm="both",
+                    fallback_stage="POUR_COCOA",
+                    max_chunks=16,
+                ),
+                StageSpec(
+                    stage_id="RETURN_CONTAINER",
+                    description="将倒空的储料罐平稳放回桌面并松开夹爪离开（不碰翻配料碗与托盘即可，不要反复精调原位）",
+                    default_instruction_zh="把空储料罐放回桌面并松开夹爪",
+                    default_instruction_en="place the empty storage jar back onto the table and release",
+                    post_condition="倒空的储料罐已稳稳放回桌面，配料碗内盛有可可木珠且未翻倒，夹爪已松开离开",
+                    active_arm="both",
+                    fallback_stage="RETURN_CONTAINER",
+                    max_chunks=12,
+                ),
+            ],
+        )
+
+    if case_id == 2:
+        return TaskSpec(
+            demo_id="D3",
+            name="谷物站 Case2（属性识别）：点单燕麦，倒进配料碗，罐子放回",
+            k_value=3.5,
+            case_id=case_id,
+            goal_summary=(
+                "官方任务指令（原文）：点单：燕麦。倒进配料碗，罐子放回。"
+                " 场景：桌上放置 2 个方形储料罐（12×12×12.5cm，均装棕色木珠，标签分别为“可可”和“燕麦”），配料碗放在双耳实木托盘上，另有扫帚/簸箕、废料盒与胶带框出餐区（所有位置以当前实时画面为准）。"
+                " 必须先通过标签识别选出“燕麦”罐倒料并放回，全程不得移动“可可”罐；本 Case 不需要清扫或端盘。"
+                " 打分标准：选对燕麦罐 3 分；倒料入碗 4 分；可可罐未被移动 1.5 分；罐子放回 1.5 分（合计 10 分）。"
+            ),
+            hard_rules=[
+                *common_grounding_rules,
+                label_rule,
+                "严禁触碰、推挤或移动“可可”储料罐（可可罐未被移动独立占 1.5 分）",
+                *pour_rules,
+                "本 Case 不需要清扫桌面，也不需要端托盘出餐；确认燕麦罐放回且可可罐未移动后立即调用 finish_task",
+            ],
+            distractors=[
+                "“可可”储料罐（干扰罐，严禁移动，未移动占 1.5 分）",
+                "桌面扫帚、簸箕与废料盒（本 Case 勿触碰）",
+            ],
+            stages=[
+                StageSpec(
+                    stage_id="IDENTIFY_AND_POUR_OATS",
+                    description="先用 crop_zoom 放大读取两罐标签确认“燕麦”罐位置，避开“可可”罐，就近单臂抓起燕麦罐移至配料碗上方倒料（碗内木珠至少铺满碗底）",
+                    default_instruction_zh="确认燕麦标签储料罐后抓起燕麦罐把木珠倒进配料碗",
+                    default_instruction_en="identify the oat-labeled jar, pick it up without moving the cocoa jar, and pour beads into the ingredient bowl",
+                    post_condition="已选对燕麦罐并将棕色木珠倒入配料碗（至少铺满碗底），可可罐未被移动",
+                    active_arm="both",
+                    fallback_stage="IDENTIFY_AND_POUR_OATS",
+                    max_chunks=18,
+                ),
+                StageSpec(
+                    stage_id="RETURN_CONTAINER",
+                    description="将倒空的燕麦罐平稳放回桌面并松开夹爪离开，全程确保可可罐未被移动且配料碗未翻倒",
+                    default_instruction_zh="把空燕麦罐放回桌面并松开夹爪",
+                    default_instruction_en="place the empty oat jar back onto the table and release without disturbing the cocoa jar",
+                    post_condition="空燕麦罐已稳稳放回桌面，可可罐留在原位未被移动，配料碗内盛有木珠且未翻倒，夹爪已松开",
+                    active_arm="both",
+                    fallback_stage="RETURN_CONTAINER",
+                    max_chunks=12,
+                ),
+            ],
+        )
+
+    if case_id == 3:
+        return TaskSpec(
+            demo_id="D3",
+            name="谷物站 Case3（扫地与出餐）：扫净木珠倒进废料盒，再把托盘端到出餐区",
+            k_value=3.5,
+            case_id=case_id,
+            goal_summary=(
+                "官方任务指令（原文）：把桌上的木珠扫进簸箕倒进废料盒，再把托盘端到出餐区。"
+                " 场景：桌上有 2 个储料罐（可可、燕麦）、放在双耳托盘上的配料碗、工具区的扫帚与簸箕、废料盒、胶带框出餐区，以及桌面散落的 6 颗棕色木珠（所有位置以当前实时画面为准）。"
+                " 本 Case 不倒料（勿动储料罐），只需将 6 颗散落木珠扫进簸箕倒入废料盒、放回扫帚与簸箕，最后双臂将托盘平稳端入胶带框出餐区。"
+                " 打分标准：簸箕贴桌、扫帚推扫 2 分；6 颗全部扫净（每颗 0.5）3 分；倒进废料盒、工具放回 2 分；双臂端盘到出餐区 3 分（合计 10 分）。"
+            ),
+            hard_rules=[
+                *common_grounding_rules,
+                "本 Case 不需要倒料，严禁触碰或移动储料罐",
+                sweep_rule,
+                "扫完倒进废料盒后必须将扫帚和簸箕放回工具区（倒进废料盒与工具放回合占 2 分），放回后松开夹爪再端托盘",
+                carry_rule,
+            ],
+            distractors=["可可与燕麦储料罐（本 Case 无需倒料，勿触碰）"],
+            stages=[
+                StageSpec(
+                    stage_id="SWEEP_AND_DUMP",
+                    description="双臂配合（一手持平口簸箕贴紧桌面、一手持小扫帚推扫），将桌面全部 6 颗散落棕色木珠扫进簸箕并倒入废料盒",
+                    default_instruction_zh="一手拿簸箕贴紧桌面，一手拿小扫帚把桌上的散落木珠全部扫进簸箕并倒进废料盒",
+                    default_instruction_en="hold the dustpan flat against the table and sweep all scattered brown beads into it with the broom, then dump them into the waste box",
+                    post_condition="桌面散落的 6 颗棕色木珠已全部扫净并倒入废料盒",
+                    active_arm="both",
+                    fallback_stage="SWEEP_AND_DUMP",
+                    max_chunks=26,
+                ),
+                StageSpec(
+                    stage_id="RETURN_TOOLS",
+                    description="将扫帚和簸箕平稳放回桌面工具区并松开夹爪，确保不遮挡托盘提手或出餐区",
+                    default_instruction_zh="把扫帚和簸箕放回桌面工具区并松开夹爪",
+                    default_instruction_en="return the broom and dustpan to the tool zone on the table and release",
+                    post_condition="扫帚和簸箕已放回工具区且双爪松开离开",
+                    active_arm="both",
+                    fallback_stage="RETURN_TOOLS",
+                    max_chunks=14,
+                ),
+                StageSpec(
+                    stage_id="CARRY_TRAY",
+                    description="双臂握住双耳实木托盘两侧提手，保持水平平稳端至胶带框出餐区内放下，确保托盘整体在框内、配料碗未翻倒",
+                    default_instruction_zh="双手抓住双耳木托盘两侧提手平稳端到胶带框出餐区内放下",
+                    default_instruction_en="grasp both handles of the wooden tray with both hands, carry it levelly into the taped serving zone, and set it down",
+                    post_condition="实木托盘整体已稳妥放入胶带框出餐区内，配料碗直立未翻倒，双爪已松开离开",
+                    active_arm="both",
+                    fallback_stage="CARRY_TRAY",
+                    max_chunks=18,
+                ),
+            ],
+        )
+
+    if case_id == 4:
+        return TaskSpec(
+            demo_id="D3",
+            name="谷物站 Case4（加难与位置泛化）：点单可可，倒料，扫净桌面，端盘出餐",
+            k_value=3.5,
+            case_id=case_id,
+            goal_summary=(
+                "官方任务指令（原文）：点单：可可。倒料，扫净桌面，端盘出餐。"
+                " 场景（布局已翻转/泛化）：桌上有 2 个储料罐（可可、燕麦）、放在双耳托盘上的配料碗、扫帚与簸箕、废料盒、胶带框出餐区，且桌面两处散落共 8 颗棕色木珠（所有区域方位已发生变化，完全以当前实时画面定位）。"
+                " 完整流程：识别并选对可可罐倒料入碗 → 放回可可罐 → 扫净两处共 8 颗散落木珠并倒入废料盒、放下工具 → 双臂端盘到胶带框出餐区。"
+                " 打分标准：选对可可罐倒料 2 分；8 颗全部扫净（每颗 0.5）4 分；倒进废料盒 1 分；双臂端盘到出餐区 3 分（合计 10 分）。"
+            ),
+            hard_rules=[
+                *common_grounding_rules,
+                "位置泛化重点：本 Case 储料罐、工具区、出餐区胶带框与废料盒位置相对基础布局已翻转或变化，每步均以实时画面重新确认方向，绝不可沿用固定左右习惯",
+                label_rule,
+                *pour_rules,
+                sweep_rule,
+                "桌面散落共 8 颗棕色木珠且分布在两处区域，必须清扫两处全部木珠（每颗 0.5 分，共 4 分），倒进废料盒后放下工具再端盘",
+                carry_rule,
+            ],
+            distractors=["“燕麦”储料罐（非点单罐，勿误倒）"],
+            stages=[
+                StageSpec(
+                    stage_id="IDENTIFY_AND_POUR_COCOA",
+                    description="按实时画面定位两罐并用 crop_zoom 读取标签确认“可可”罐，就近单臂抓起可可罐向托盘上的配料碗倒料（碗内木珠至少铺满碗底）",
+                    default_instruction_zh="确认可可标签储料罐后抓起可可罐把木珠倒进配料碗",
+                    default_instruction_en="identify the cocoa-labeled jar, pick it up, and pour brown beads into the ingredient bowl",
+                    post_condition="已选对可可罐并将棕色木珠倒入配料碗（至少铺满碗底）",
+                    active_arm="both",
+                    fallback_stage="IDENTIFY_AND_POUR_COCOA",
+                    max_chunks=18,
+                ),
+                StageSpec(
+                    stage_id="RETURN_CONTAINER",
+                    description="将倒空的可可罐平稳放回托盘外桌面并松开夹爪，确保不阻挡双耳托盘提手及清扫路径",
+                    default_instruction_zh="把空可可罐放回托盘外侧桌面并松开夹爪",
+                    default_instruction_en="place the empty cocoa jar back on the table outside the tray and release",
+                    post_condition="空可可罐已放稳在托盘外桌面且夹爪已松开，不挡托盘提手",
+                    active_arm="both",
+                    fallback_stage="RETURN_CONTAINER",
+                    max_chunks=12,
+                ),
+                StageSpec(
+                    stage_id="SWEEP_AND_DUMP",
+                    description="按实时画面定位工具区与桌面两处散落木珠，双臂持簸箕贴桌、扫帚推扫，将两处共 8 颗棕色木珠全部扫入簸箕、倒入废料盒并放下工具",
+                    default_instruction_zh="一手拿簸箕贴紧桌面，一手拿小扫帚把桌面两处散落的木珠全部扫进簸箕倒进废料盒并放下工具",
+                    default_instruction_en="hold the dustpan flat on the table and sweep all scattered brown beads from both clusters into it, dump into the waste box, and set the tools down",
+                    post_condition="桌面两处共 8 颗散落棕色木珠已全部扫净并倒入废料盒，扫帚和簸箕已放回桌面并松开夹爪",
+                    active_arm="both",
+                    fallback_stage="SWEEP_AND_DUMP",
+                    max_chunks=32,
+                ),
+                StageSpec(
+                    stage_id="CARRY_TRAY",
+                    description="按实时画面确认胶带框出餐区方位，双臂握住双耳实木托盘两侧提手，平稳端至胶带框出餐区内放下，确保托盘整体在框内、碗未翻倒",
+                    default_instruction_zh="双手抓住双耳木托盘两侧提手平稳端到胶带框出餐区内放下",
+                    default_instruction_en="grasp both handles of the wooden tray with both hands, carry it levelly into the taped serving zone, and set it down",
+                    post_condition="实木托盘整体已稳妥放入胶带框出餐区内，配料碗盛有木珠且直立未翻倒，双爪已松开离开",
+                    active_arm="both",
+                    fallback_stage="CARRY_TRAY",
+                    max_chunks=18,
+                ),
+            ],
+        )
+
+    if case_id == 5:
+        return TaskSpec(
+            demo_id="D3",
+            name="谷物站 Case5（人为干扰）：点单燕麦，倒料，扫净桌面，端盘出餐",
+            k_value=3.5,
+            case_id=case_id,
+            goal_summary=(
+                "官方任务指令（原文）：点单：燕麦。倒料，扫净桌面，端盘出餐。"
+                " 场景：桌上有 2 个储料罐（可可、燕麦）、放在双耳托盘上的配料碗、扫帚与簸箕、废料盒、胶带框出餐区，初始桌面散落 6 颗棕色木珠（所有位置以当前实时画面为准）。"
+                " 人为干扰机制：扫完第一轮、簸箕倒空并放下工具后，裁判会再向桌面撒 3 颗棕色木珠；必须主动复检发现新撒木珠并完成第二轮清扫，确认全桌洁净后再双臂端盘出餐。"
+                " 打分标准：倒料 2 分；第一轮扫净 2 分；发现新撒的木珠并扫净 3 分；双臂端盘到出餐区 3 分（合计 10 分）。"
+            ),
+            hard_rules=[
+                *common_grounding_rules,
+                label_rule,
+                *pour_rules,
+                sweep_rule,
+                "人为干扰强制复检：第一轮扫净 6 颗木珠、倒入废料盒并放下扫帚与簸箕后，严禁直接端盘！必须先主动调用 observe（必要时 crop_zoom）全面检查桌面，发现裁判新撒的 3 颗木珠后再次拿起簸箕和扫帚全部扫净并倒入废料盒、放下工具（该项占 3 分）",
+                carry_rule,
+            ],
+            distractors=[
+                "“可可”储料罐（非点单罐，勿误倒）",
+                "第一轮扫完放下工具后裁判追加撒落的 3 颗棕色木珠（必须复检发现并扫净）",
+            ],
+            stages=[
+                StageSpec(
+                    stage_id="IDENTIFY_AND_POUR_OATS",
+                    description="先用 crop_zoom 读取两罐标签确认“燕麦”罐，就近单臂抓起燕麦罐向托盘上的配料碗倒料（碗内木珠至少铺满碗底）",
+                    default_instruction_zh="确认燕麦标签储料罐后抓起燕麦罐把木珠倒进配料碗",
+                    default_instruction_en="identify the oat-labeled jar, pick it up, and pour brown beads into the ingredient bowl",
+                    post_condition="已选对燕麦罐并将棕色木珠倒入配料碗（至少铺满碗底）",
+                    active_arm="both",
+                    fallback_stage="IDENTIFY_AND_POUR_OATS",
+                    max_chunks=18,
+                ),
+                StageSpec(
+                    stage_id="RETURN_CONTAINER",
+                    description="将倒空的燕麦罐平稳放回托盘外桌面并松开夹爪，确保不阻挡双耳托盘提手",
+                    default_instruction_zh="把空燕麦罐放回托盘外侧桌面并松开夹爪",
+                    default_instruction_en="place the empty oat jar back on the table outside the tray and release",
+                    post_condition="空燕麦罐已放稳在托盘外桌面且夹爪已松开",
+                    active_arm="both",
+                    fallback_stage="RETURN_CONTAINER",
+                    max_chunks=12,
+                ),
+                StageSpec(
+                    stage_id="SWEEP_ROUND_1",
+                    description="第一轮清扫：双臂持簸箕贴桌、扫帚推扫，将桌面初始散落的 6 颗棕色木珠全部扫入簸箕、倒入废料盒，并将扫帚和簸箕放回桌面松开夹爪",
+                    default_instruction_zh="一手拿簸箕贴紧桌面，一手拿小扫帚把桌面散落木珠全部扫进簸箕倒进废料盒并放下工具",
+                    default_instruction_en="sweep all initial scattered brown beads into the dustpan, dump them into the waste box, and put the tools down",
+                    post_condition="第一轮 6 颗散落木珠已全部扫进废料盒，扫帚和簸箕已放回桌面并松开夹爪",
+                    active_arm="both",
+                    fallback_stage="SWEEP_ROUND_1",
+                    max_chunks=26,
+                ),
+                StageSpec(
+                    stage_id="REINSPECT_AND_SWEEP_DISTURBANCE",
+                    description="放下工具后全面复检桌面，若发现裁判新撒落的棕色木珠（约 3 颗），再次持簸箕与扫帚将其全部扫入簸箕、倒入废料盒并放回工具，直至全桌确认无残留木珠",
+                    default_instruction_zh="检查桌面新撒的木珠，再用簸箕和扫帚全部扫进废料盒并放下工具",
+                    default_instruction_en="re-inspect the table for newly scattered brown beads, sweep all of them into the dustpan, dump into the waste box, and set the tools down",
+                    post_condition="已复检桌面并将裁判新撒的木珠全部扫进废料盒，工具已放回桌面，当前桌面无任何残留散落木珠",
+                    active_arm="both",
+                    fallback_stage="REINSPECT_AND_SWEEP_DISTURBANCE",
+                    max_chunks=24,
+                ),
+                StageSpec(
+                    stage_id="CARRY_TRAY",
+                    description="确认桌面无残留木珠后，双臂握住双耳实木托盘两侧提手，平稳端至胶带框出餐区内放下，确保托盘整体在框内、碗未翻倒",
+                    default_instruction_zh="双手抓住双耳木托盘两侧提手平稳端到胶带框出餐区内放下",
+                    default_instruction_en="grasp both handles of the wooden tray with both hands, carry it levelly into the taped serving zone, and set it down",
+                    post_condition="实木托盘整体已稳妥放入胶带框出餐区内，配料碗盛有木珠且直立未翻倒，双爪已松开离开",
+                    active_arm="both",
+                    fallback_stage="CARRY_TRAY",
+                    max_chunks=18,
+                ),
+            ],
+        )
+
+    if case_id == 6:
+        return TaskSpec(
+            demo_id="D3",
+            name="谷物站 Case6（相似物与背景）：点单可可，倒料，扫净棕色木珠，端盘出餐（蓝色木珠不要扫）",
+            k_value=3.5,
+            case_id=case_id,
+            goal_summary=(
+                "官方任务指令（原文）：点单：可可。倒料，扫净棕色木珠，端盘出餐；蓝色木珠不要扫。"
+                " 场景：桌面铺浅木纹桌垫；桌上有 2 个储料罐（可可、燕麦）、放在双耳托盘上的配料碗、扫帚与簸箕、废料盒、胶带框出餐区；"
+                "桌面散落 6 颗棕色木珠，另有 1 颗蓝色木珠（店员遗落的标签珠，禁止扫走）（所有位置以当前实时画面为准）。"
+                " 打分标准：倒料 2 分；棕色木珠扫净 3 分；蓝色木珠未被扫走 2 分；双臂端盘到出餐区 3 分（合计 10 分）。"
+            ),
+            hard_rules=[
+                *common_grounding_rules,
+                label_rule,
+                *pour_rules,
+                "背景与颜色辨识：桌面铺有浅木纹桌垫，与棕色木珠对比度降低，清扫前及清扫中必要时调用 crop_zoom 放大确认全部 6 颗棕色木珠与 1 颗蓝色木珠的位置",
+                "高危干扰物禁扫：严禁将蓝色木珠扫进簸箕、碰落桌面或倒进废料盒（蓝色木珠未被扫走独立占 2 分）；规划推扫路线与放置簸箕时必须主动避让蓝色木珠",
+                sweep_rule,
+                carry_rule,
+            ],
+            distractors=[
+                "1 颗蓝色木珠（店员遗落的标签珠，严禁扫走，保留在桌面占 2 分）",
+                "浅木纹桌垫背景（降低棕色木珠视觉对比度）",
+                "“燕麦”储料罐（非点单罐，勿误倒）",
+            ],
+            stages=[
+                StageSpec(
+                    stage_id="IDENTIFY_AND_POUR_COCOA",
+                    description="先用 crop_zoom 读取两罐标签确认“可可”罐，就近单臂抓起可可罐向托盘上的配料碗倒料（碗内木珠至少铺满碗底）",
+                    default_instruction_zh="确认可可标签储料罐后抓起可可罐把木珠倒进配料碗",
+                    default_instruction_en="identify the cocoa-labeled jar, pick it up, and pour brown beads into the ingredient bowl",
+                    post_condition="已选对可可罐并将棕色木珠倒入配料碗（至少铺满碗底）",
+                    active_arm="both",
+                    fallback_stage="IDENTIFY_AND_POUR_COCOA",
+                    max_chunks=18,
+                ),
+                StageSpec(
+                    stage_id="RETURN_CONTAINER",
+                    description="将倒空的可可罐平稳放回托盘外桌面并松开夹爪，确保不阻挡双耳托盘提手",
+                    default_instruction_zh="把空可可罐放回托盘外侧桌面并松开夹爪",
+                    default_instruction_en="place the empty cocoa jar back on the table outside the tray and release",
+                    post_condition="空可可罐已放稳在托盘外桌面且夹爪已松开",
+                    active_arm="both",
+                    fallback_stage="RETURN_CONTAINER",
+                    max_chunks=12,
+                ),
+                StageSpec(
+                    stage_id="SWEEP_BROWN_ONLY",
+                    description="在浅木纹桌垫背景下仔细区分 6 颗棕色木珠与 1 颗蓝色木珠（必要时用 crop_zoom 确认），双臂持簸箕与扫帚仅将全部棕色木珠扫入簸箕并倒入废料盒，全程绕开蓝色木珠使其留在桌面，完成后放下工具",
+                    default_instruction_zh="一手拿簸箕贴紧桌面，一手拿小扫帚只把棕色木珠扫进簸箕倒进废料盒，避开蓝色木珠不要扫，完成后放下工具",
+                    default_instruction_en="sweep only the brown beads into the dustpan and dump them into the waste box while leaving the blue bead untouched on the table, then set the tools down",
+                    post_condition="浅木纹桌垫上 6 颗棕色木珠已全部扫净并倒入废料盒，1 颗蓝色木珠完好留在桌面上未被扫走，扫帚和簸箕已放回桌面",
+                    active_arm="both",
+                    fallback_stage="SWEEP_BROWN_ONLY",
+                    max_chunks=30,
+                ),
+                StageSpec(
+                    stage_id="CARRY_TRAY",
+                    description="确认棕色木珠全部扫净且蓝色木珠仍留在桌面后，双臂握住双耳实木托盘两侧提手，平稳端至胶带框出餐区内放下，确保托盘整体在框内、碗未翻倒",
+                    default_instruction_zh="双手抓住双耳木托盘两侧提手平稳端到胶带框出餐区内放下",
+                    default_instruction_en="grasp both handles of the wooden tray with both hands, carry it levelly into the taped serving zone, and set it down",
+                    post_condition="实木托盘整体已稳妥放入胶带框出餐区内，配料碗盛有木珠且直立未翻倒，蓝色木珠仍在桌面，双爪已松开离开",
+                    active_arm="both",
+                    fallback_stage="CARRY_TRAY",
+                    max_chunks=18,
+                ),
+            ],
+        )
+
+    raise ValueError(f"Unknown D3 case_id={case_id}. Expected an integer in 1..6.")
 
 
 def _d4_hanoi(case_id: int) -> TaskSpec:
@@ -259,6 +567,36 @@ def _d4_hanoi(case_id: int) -> TaskSpec:
 
 
 def _d5_chemistry(case_id: int) -> TaskSpec:
+    if case_id == 1:
+        return TaskSpec(
+            demo_id="D5",
+            name="化学显色实验 Case1：拧开小苏打瓶盖并把盖子放到置盖区",
+            k_value=4.0,
+            case_id=case_id,
+            goal_summary="官方任务指令（原文）：拧开小苏打瓶盖，把盖子放到置盖区。 场景说明（已由操作员确认）：桌面上唯一的蓝盖透明瓶就是小苏打瓶，瓶身没有可读的文字标签，不要再等待文字确认；置盖区是桌面上的白色浅盘（瓶子与浅盘位置可能泛化变化，以当前实时画面定位为准）。把瓶盖完全拧下，放进白色浅盘，瓶口保持敞开。",
+            hard_rules=[
+                "目标瓶已由操作员确认：桌面上唯一的蓝盖透明瓶就是小苏打瓶，无需也无法读取文字标签，直接对它操作",
+                "置盖区已由操作员确认：桌面上的白色浅盘（位置可能变化，以当前实时画面定位为准）；把拧下的瓶盖放进该浅盘内",
+                "只操作这个瓶和它的盖子：不要碰试管架、加热台、锥形瓶/漏斗和其他物体",
+                "瓶盖必须完全拧下（不是只拧松），放下后夹爪松开并撤离",
+                "拧盖时瓶身必须保持稳定不倒：必要时用另一只手臂扶住瓶身，另一只手臂抓盖旋转",
+            ],
+            distractors=["桌面上其他非目标物体（试管架、加热台、锥形瓶）"],
+            stages=[
+                StageSpec(
+                    stage_id="UNSCREW_AND_PLACE_CAP",
+                    description="识别小苏打瓶，拧下瓶盖并把盖子放到置盖区",
+                    default_instruction_zh="拧开小苏打瓶盖并把盖子放到置盖区",
+                    default_instruction_en="unscrew the baking soda bottle cap and place the cap in the cap zone",
+                    post_condition="小苏打瓶盖已完全拧下并放在置盖区，瓶口敞开，瓶身未倒，夹爪已松开",
+                    max_chunks=30,
+                )
+            ],
+        )
+    return _d5_chemistry_full(case_id)
+
+
+def _d5_chemistry_full(case_id: int) -> TaskSpec:
     return TaskSpec(
         demo_id="D5",
         name="化学显色实验：旋盖取药、窄口倒液与旋钮控温",

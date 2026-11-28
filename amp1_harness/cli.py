@@ -14,7 +14,8 @@ from websockets.asyncio.server import serve
 from websockets.exceptions import ConnectionClosed
 
 from agent_harness.cli import load_upstream_headers
-from agent_harness.experience import DEFAULT_EXPERIENCE_DIR, load_experience
+from agent_harness.experience import DEFAULT_EXPERIENCE_DIR, load_experience, summarize_run_and_update
+from agent_harness.openai_agent import build_dual_openai_agent_from_env
 from agent_harness.protocol import WatchdogConfig, unpack
 from agent_harness.relay import MAX_FRAME_BYTES
 from agent_harness.state import SessionLogger
@@ -27,6 +28,7 @@ from .agent_loop import (
     BaseAgentBackend,
     MockAgentBackend,
     VertexAgentBackend,
+    build_deepseek_backend_from_env,
     build_early_stop_verifier_from_env,
     build_openai_backend_from_env,
 )
@@ -74,6 +76,13 @@ def _build_backend(args: argparse.Namespace, tool_defs: list[dict[str, Any]]) ->
             reasoning_effort=args.reasoning_effort,
             keep_recent_visual_turns=args.keep_visual_turns,
         )
+    if args.backend == "deepseek":
+        model = args.model or os.environ.get("DEEPSEEK_VERIFIER_MODEL", "deepseek-flash")
+        return build_deepseek_backend_from_env(
+            tool_defs=tool_defs,
+            model=model,
+            keep_recent_visual_turns=args.keep_visual_turns,
+        )
     if args.backend == "vertex":
         model = args.model or os.environ.get("VERTEX_PLANNER_MODEL", "gemini-4-argon")
         return VertexAgentBackend(
@@ -91,6 +100,7 @@ async def run_server(args: argparse.Namespace) -> None:
     task = build_task_spec(args.demo, case_id=args.case, custom_goal=args.goal)
     headers = load_upstream_headers(args.headers_file or os.environ.get("WALLX_HEADERS_FILE"))
     allow_direct_motion = not args.vla_only
+    assert not (args.vla_only and args.no_vla), "--vla-only and --no-vla cannot be combined"
     depth_provider = _build_depth_provider(args)
     enable_hanoi = task.demo_id in ("D4", "CUSTOM")
 
@@ -99,6 +109,7 @@ async def run_server(args: argparse.Namespace) -> None:
         enable_depth=depth_provider is not None,
         depth_cameras=depth_provider.available_cameras if depth_provider is not None else ("front",),
         enable_hanoi=enable_hanoi,
+        allow_vla=not args.no_vla,
     )
 
     early_stop_fn = None
@@ -126,6 +137,40 @@ async def run_server(args: argparse.Namespace) -> None:
             learned_exp = load_experience(task.demo_id, Path(args.experience_dir))
 
         backend = _build_backend(args, tool_defs)
+        summarize_started = False
+        summarize_task: asyncio.Task[None] | None = None
+
+        async def _run_auto_summarize() -> None:
+            nonlocal summarize_started
+            if summarize_started or not args.auto_summarize or args.no_experience or args.mock_agent or session_dir is None:
+                return
+            summarize_started = True
+            summarizer_model = os.environ.get("OPENAI_PLANNER_MODEL", "gpt-6.2-astra")
+            print(f"[amp1:experience] auto-summarizing {session_dir.name} -> {task.demo_id}.json ...", flush=True)
+            agent = build_dual_openai_agent_from_env(
+                planner_model=summarizer_model,
+                planner_reasoning_effort="low",
+            )
+            updated = await asyncio.to_thread(
+                summarize_run_and_update,
+                session_dir,
+                task.demo_id,
+                agent.summarize_episode,
+                Path(args.experience_dir),
+            )
+            logger.log_event(
+                "auto_summarize",
+                {
+                    "demo_id": task.demo_id,
+                    "lessons": len(updated.get("lessons", [])),
+                    "pitfalls": len(updated.get("avoid_pitfalls", [])),
+                },
+            )
+            print(
+                f"[amp1:experience] updated {task.demo_id}.json "
+                f"(lessons={len(updated.get('lessons', []))}, pitfalls={len(updated.get('avoid_pitfalls', []))})",
+                flush=True,
+            )
 
         try:
             async with connect(
@@ -162,6 +207,11 @@ async def run_server(args: argparse.Namespace) -> None:
                     early_stop_fn=early_stop_fn,
                     early_stop_every=args.early_stop_every,
                 )
+
+                async def _on_complete() -> None:
+                    nonlocal summarize_task
+                    summarize_task = asyncio.create_task(_run_auto_summarize())
+
                 runner = AMP1EpisodeRunner(
                     task=task,
                     bridge=bridge,
@@ -170,14 +220,22 @@ async def run_server(args: argparse.Namespace) -> None:
                     lang=args.lang,
                     learned_experience=learned_exp,
                     allow_direct_motion=allow_direct_motion,
+                    direct_first=args.direct_first or args.no_vla,
+                    allow_vla=not args.no_vla,
                     depth_provider=depth_provider,
                     use_grid_overlay=not args.no_grid,
                     max_turns=args.max_turns,
                     time_budget_s=args.time_budget,
+                    on_task_completed=_on_complete if args.auto_summarize else None,
                 )
                 await runner.run()
         except ConnectionClosed:
             print("[amp1] robot client disconnected; confirm robot stopped/homed via Ctrl+C (--home-on-stop).", flush=True)
+        finally:
+            if summarize_task is not None and not summarize_task.done():
+                await summarize_task
+            elif not summarize_started and args.auto_summarize and not args.no_experience and not args.mock_agent and session_dir is not None:
+                await _run_auto_summarize()
 
     async with serve(
         handle_client,
@@ -190,7 +248,8 @@ async def run_server(args: argparse.Namespace) -> None:
         print(
             f"[amp1] listening at ws://{args.host}:{args.port} -> {args.wallx_url}\n"
             f"[amp1] demo={task.demo_id} ({task.name}) case={task.case_id} backend={args.backend} "
-            f"direct_motion={allow_direct_motion} depth={args.depth_source} early_stop={args.early_stop}",
+            f"effort={args.reasoning_effort} direct_motion={allow_direct_motion} depth={args.depth_source} "
+            f"early_stop={args.early_stop} auto_summarize={args.auto_summarize}",
             flush=True,
         )
         await asyncio.Future()
@@ -208,7 +267,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--goal", default=None, help="Task goal when --demo CUSTOM")
     p.add_argument("--lang", choices=("zh", "en"), default="zh")
 
-    p.add_argument("--backend", choices=("openai", "vertex"), default="openai", help="Primary agent backend (openai=Astra, vertex=Argon)")
+    p.add_argument("--backend", choices=("openai", "deepseek", "vertex"), default="openai", help="Primary agent backend (openai=Astra, deepseek=DeepSeek-Flash, vertex=Argon)")
     p.add_argument("--model", default=None, help="Override primary model (default: gpt-6.2-astra or gemini-4-argon)")
     p.add_argument("--reasoning-effort", default="high", help="OpenAI reasoning_effort (low|medium|high|xhigh)")
     p.add_argument("--vertex-project", default=None)
@@ -217,6 +276,8 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--mock-agent", action="store_true", help="Run scripted offline MockAgentBackend")
 
     p.add_argument("--vla-only", action="store_true", help="Disable direct move_arm_delta / set_gripper tools")
+    p.add_argument("--no-vla", action="store_true", help="Remove the run_vla tool entirely; the agent uses only direct tools")
+    p.add_argument("--direct-first", action="store_true", help="Prompt the agent to avoid run_vla and drive with move_arm_delta / set_gripper visual servoing")
     p.add_argument("--max-delta-m", type=float, default=0.08, help="Per-chunk safety clamp for Cartesian delta (meters)")
     p.add_argument("--max-delta-rad", type=float, default=0.55, help="Per-chunk safety clamp for wrist RPY delta (rad)")
 
@@ -237,6 +298,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--no-log", action="store_true")
     p.add_argument("--experience-dir", default=str(DEFAULT_EXPERIENCE_DIR))
     p.add_argument("--no-experience", action="store_true")
+    p.add_argument("--auto-summarize", action="store_true", help="Auto-summarize run into experience/<DEMO>.json when episode ends")
     return p
 
 

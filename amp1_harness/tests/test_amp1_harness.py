@@ -120,6 +120,7 @@ class MotionAndDepthTests(unittest.TestCase):
             {"observe", "crop_zoom", "inspect_depth", "run_vla", "move_arm_delta", "set_gripper", "solve_hanoi", "update_memory", "finish_task"},
         )
         oai_tools = to_openai_tools(defs)
+        self.assertNotIn("run_vla", {d["name"] for d in build_tool_definitions(allow_vla=False)})
         self.assertEqual(len(oai_tools), len(defs))
 
         def vis_msg(tag: str) -> dict:
@@ -250,7 +251,7 @@ class AMP1EndToEndRelayTests(unittest.IsolatedAsyncioTestCase):
                     async with connect(f"ws://127.0.0.1:{port}") as robot_client:
                         self.assertEqual(await robot_client.recv(), meta_frame)
                         # Drive robot observations until the agent finishes and sends 1 hold chunk
-                        for i in range(6):
+                        for i in range(24):
                             req = make_observation(jpg, pos_x=0.35 + i * 0.02, use_rtc=(i >= 1))
                             await robot_client.send(pack(req))
                             reply = unpack(await robot_client.recv())
@@ -275,11 +276,23 @@ class AMP1EndToEndRelayTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(by_tool["solve_hanoi"][0]["next_move"], {"disc": 1, "from_peg": "left", "to_peg": "right"})
         self.assertEqual(by_tool["finish_task"][0]["status"], "task_completed")
 
-    def test_d3_gray_felt_and_web_console_snapshot(self):
-        task = build_task_spec("D3", case_id=1)
-        _, carry = task.stage_by_id("CARRY_TRAY")
-        self.assertIn("灰色毛毡", carry.description)
-        self.assertIn("灰色毛毡", carry.post_condition)
+    def test_d3_cases_and_web_console_snapshot(self):
+        task1 = build_task_spec("D3", case_id=1)
+        self.assertEqual([s.stage_id for s in task1.stages], ["POUR_COCOA", "RETURN_CONTAINER"])
+        task2 = build_task_spec("D3", case_id=2)
+        self.assertEqual([s.stage_id for s in task2.stages], ["IDENTIFY_AND_POUR_OATS", "RETURN_CONTAINER"])
+        for cid in (3, 4, 5, 6):
+            task_c = build_task_spec("D3", case_id=cid)
+            _, carry = task_c.stage_by_id("CARRY_TRAY")
+            self.assertIn("胶带框出餐区", carry.description)
+            self.assertIn("胶带框出餐区", carry.post_condition)
+        task5 = build_task_spec("D3", case_id=5)
+        _, reinspect = task5.stage_by_id("REINSPECT_AND_SWEEP_DISTURBANCE")
+        self.assertIn("新撒", reinspect.description)
+        task6 = build_task_spec("D3", case_id=6)
+        _, sweep6 = task6.stage_by_id("SWEEP_BROWN_ONLY")
+        self.assertIn("蓝色木珠", sweep6.description)
+        self.assertIn("浅木纹桌垫", sweep6.description)
 
         with tempfile.TemporaryDirectory() as tmpdir:
             sdir = Path(tmpdir) / "20261127_amp1_D3_case1"
@@ -290,7 +303,7 @@ class AMP1EndToEndRelayTests(unittest.IsolatedAsyncioTestCase):
                 '{"ts":100.0,"event":"amp1_start","demo":"D3","case":1}\n'
                 '{"ts":102.0,"event":"agent_turn","turn":1,"think_s":2.0,"text":"","tool_calls":[{"name":"inspect_depth","args":{}}]}\n'
                 '{"ts":102.5,"event":"tool_result","turn":1,"tag":"t01_inspect_depth","tool":"inspect_depth","args":{},"result":{"status":"ok"}}\n'
-                '{"ts":105.0,"event":"chunk","chunk":1,"tool":"run_vla","step":"1/10","instruction":"端出灰色毛毡","ms":250}\n'
+                '{"ts":105.0,"event":"chunk","chunk":1,"tool":"run_vla","step":"1/10","instruction":"把托盘端到胶带框出餐区","ms":250}\n'
                 '{"ts":106.0,"event":"task_completed","turn":2,"total_chunks":1}\n',
                 encoding="utf-8",
             )

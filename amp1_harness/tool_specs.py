@@ -29,6 +29,7 @@ def build_tool_definitions(
     enable_depth: bool = False,
     depth_cameras: tuple[str, ...] = ("front",),
     enable_hanoi: bool = False,
+    allow_vla: bool = True,
 ) -> list[dict[str, Any]]:
     """Canonical neutral JSON-schema tool definitions shared by OpenAI Astra and Vertex Argon."""
     tools: list[dict[str, Any]] = [
@@ -133,8 +134,8 @@ def build_tool_definitions(
         {
             "name": "finish_task",
             "description": (
-                "Call ONLY when you have visually verified that all required task objectives and hard rules are complete. "
-                "Places both arms into safe zero-motion hold until the operator stops the robot."
+                "Call immediately once you have visually verified that all required task objectives and hard rules are complete "
+                "(and grippers are opened and lifted clear of objects). Triggers automatic safe homing (`home`) of both arms."
             ),
             "parameters": {
                 "type": "object",
@@ -199,21 +200,23 @@ def build_tool_definitions(
                         "Directly move one arm by a smooth, safety-clamped relative delta (0ms inference, bypasses VLA). "
                         "Ideal for precision fixes where VLA stalls or has bad priors: lifting clearance (+dz), retracting an idle "
                         "arm out of camera view, tilting wrist (droll/dpitch/dyaw) to finish pouring stuck beads, or small alignment nudges. "
-                        "Robot base frame: +x forward, +y left, +z up (meters); rpy in radians. Max +-0.08m and +-0.55 rad per chunk."
+                        "Deltas are in the end-effector state frame (meters / radians), the same frame as the `position` / `rotation_rpy` in the `proprio` you observe. "
+                        "Axis directions are NOT assumed: verify them with a small probe move by comparing proprio_before/proprio_after and the images. "
+                        "Max +-0.08m and +-0.55 rad per chunk."
                     ),
                     "parameters": {
                         "type": "object",
                         "properties": {
                             "arm": {"type": "string", "enum": ["left", "right"]},
-                            "dx": {"type": "number", "description": "Delta X in meters (+forward / -back)."},
-                            "dy": {"type": "number", "description": "Delta Y in meters (+left / -right)."},
+                            "dx": {"type": "number", "description": "Delta X in meters (proprio frame)."},
+                            "dy": {"type": "number", "description": "Delta Y in meters (proprio frame)."},
                             "dz": {"type": "number", "description": "Delta Z in meters (+up / -down)."},
                             "droll": {"type": "number", "description": "Delta roll in radians."},
                             "dpitch": {"type": "number", "description": "Delta pitch in radians."},
                             "dyaw": {"type": "number", "description": "Delta yaw in radians."},
                             "gripper": {
                                 "type": "number",
-                                "description": "Optional target gripper opening (gripper-g: 0.0=closed .. 1.52=open).",
+                                "description": "Optional target gripper value in 0..1.52 (gripper-g). Which end is open/closed must be verified from the wrist images and proprio gripper value.",
                             },
                             "chunks": {
                                 "type": "integer",
@@ -227,7 +230,7 @@ def build_tool_definitions(
                     "name": "set_gripper",
                     "description": (
                         "Directly open or close one gripper smoothly while holding both arms fixed in place "
-                        "(gripper-g range: 0.0 closed to 1.52 open)."
+                        "(gripper-g range 0..1.52; verify from the wrist image and proprio which end is open and which is closed)."
                     ),
                     "parameters": {
                         "type": "object",
@@ -267,6 +270,8 @@ def build_tool_definitions(
             }
         )
 
+    if not allow_vla:
+        tools = [t for t in tools if t["name"] != "run_vla"]
     return tools
 
 
@@ -278,6 +283,21 @@ def to_openai_tools(defs: list[dict[str, Any]]) -> list[dict[str, Any]]:
             "name": d["name"],
             "description": d["description"],
             "parameters": d["parameters"],
+        }
+        for d in defs
+    ]
+
+
+def to_chat_completions_tools(defs: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Convert tool definitions to OpenAI Chat Completions function tool schema (e.g. DeepSeek-Flash)."""
+    return [
+        {
+            "type": "function",
+            "function": {
+                "name": d["name"],
+                "description": d["description"],
+                "parameters": d["parameters"],
+            },
         }
         for d in defs
     ]

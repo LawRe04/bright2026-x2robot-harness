@@ -90,6 +90,7 @@ class RobotBridge:
         self.total_chunks: int = 0
         self.last_vla_instruction: str | None = None
         self.disconnected: bool = False
+        self._cmd_pose: dict[str, tuple[np.ndarray, np.ndarray, float]] = {}
 
     async def recv_next_observation(self) -> ObservationSnapshot:
         """Receive the next observation frame from the robot client."""
@@ -157,6 +158,7 @@ class RobotBridge:
         t0 = time.monotonic()
 
         self.watchdog.reset_stage()
+        self._cmd_pose = {}
         same_prefix = instr == self.last_vla_instruction
         self.last_vla_instruction = instr
 
@@ -310,6 +312,54 @@ class RobotBridge:
             },
         )
 
+    def _effective_state(self, snap: ObservationSnapshot) -> dict[str, Any]:
+        """Observed state, with arms overridden by the last commanded pose.
+
+        The client's observation after a chunk lags by one chunk, so consecutive direct commands
+        must start from the commanded pose, not from the stale observation.
+        """
+        state = dict(snap.request["observation"]["state"])
+        for key, (pos, rpy, grp) in self._cmd_pose.items():
+            state[key] = {"position": pos, "rotation_rpy": rpy, "gripper": grp}
+        return state
+
+    def _remember_cmd(self, reply: dict[str, Any]) -> None:
+        for key in ARMS:
+            a = reply["actions"][key]
+            self._cmd_pose[key] = (
+                np.array(a["position"][-1], dtype=float),
+                np.array(a["rotation_rpy"][-1], dtype=float),
+                float(a["gripper"][-1]),
+            )
+
+    async def _settle(self, max_holds: int = 5, pos_tol: float = 0.004, grip_tol: float = 0.05) -> dict[str, Any]:
+        """Hold the commanded pose until the observation converges to it (the robot lags the command by ~2 chunks).
+
+        Returns the residual error. If it does not converge, the commanded pose is kept so the next
+        direct command starts from it instead of from the lagging observation.
+        """
+        residual_pos = 0.0
+        residual_grip = 0.0
+        for n in range(1, max_holds + 1):
+            snap = self.current_observation()
+            hold = synthesize_hold_reply(snap.embodiment, self._effective_state(snap))
+            await asyncio.wait_for(self.downstream.send(pack(hold)), self.ws_timeout_s)
+            self.total_chunks += 1
+            nxt = await self.recv_next_observation()
+            state = nxt.request["observation"]["state"]
+            residual_pos = max(
+                float(np.linalg.norm(np.asarray(state[key]["position"], dtype=float) - pos))
+                for key, (pos, _, _) in self._cmd_pose.items()
+            )
+            residual_grip = max(
+                abs(float(np.asarray(state[key]["gripper"], dtype=float).item()) - grp)
+                for key, (_, _, grp) in self._cmd_pose.items()
+            )
+            if residual_pos <= pos_tol and residual_grip <= grip_tol:
+                self._cmd_pose = {}
+                return {"settled": True, "holds": n, "residual_pos_m": round(residual_pos, 4), "residual_gripper": round(residual_grip, 3)}
+        return {"settled": False, "holds": max_holds, "residual_pos_m": round(residual_pos, 4), "residual_gripper": round(residual_grip, 3)}
+
     async def move_arm_delta(
         self,
         arm: str,
@@ -342,7 +392,7 @@ class RobotBridge:
             snap = self.current_observation()
             reply, applied = synthesize_delta_reply(
                 embodiment=snap.embodiment,
-                obs_state=snap.request["observation"]["state"],
+                obs_state=self._effective_state(snap),
                 arm=arm,
                 dx=per_dx,
                 dy=per_dy,
@@ -355,6 +405,7 @@ class RobotBridge:
                 is_rtc=snap.is_rtc,
             )
             last_applied = applied
+            self._remember_cmd(reply)
             c_t0 = time.monotonic()
             await asyncio.wait_for(self.downstream.send(pack(reply)), self.ws_timeout_s)
             executed += 1
@@ -388,6 +439,7 @@ class RobotBridge:
                 stop_reason = "current_spike"
                 break
 
+        settle = await self._settle()
         end_snap = self.current_observation()
         return RolloutResult(
             tool="move_arm_delta",
@@ -399,7 +451,7 @@ class RobotBridge:
             max_pos_delta_m=round(max_pos_delta, 4),
             max_current=round(max_current, 3),
             images_after=end_snap.images,
-            details={"last_applied": last_applied},
+            details={"last_applied": last_applied, "settle": settle},
         )
 
     async def set_gripper(
@@ -420,18 +472,20 @@ class RobotBridge:
             snap = self.current_observation()
             reply, applied = synthesize_gripper_reply(
                 embodiment=snap.embodiment,
-                obs_state=snap.request["observation"]["state"],
+                obs_state=self._effective_state(snap),
                 arm=arm,
                 gripper=gripper,
                 limits=self.motion_limits,
                 is_rtc=snap.is_rtc,
             )
             last_applied = applied
+            self._remember_cmd(reply)
             await asyncio.wait_for(self.downstream.send(pack(reply)), self.ws_timeout_s)
             executed += 1
             self.total_chunks += 1
             await self.recv_next_observation()
 
+        settle = await self._settle()
         end_snap = self.current_observation()
         return RolloutResult(
             tool="set_gripper",
@@ -443,7 +497,7 @@ class RobotBridge:
             max_pos_delta_m=0.0,
             max_current=0.0,
             images_after=end_snap.images,
-            details={"last_applied": last_applied},
+            details={"last_applied": last_applied, "settle": settle},
         )
 
     async def hold_until_disconnect(self) -> None:

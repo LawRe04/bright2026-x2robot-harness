@@ -61,23 +61,51 @@ def compact_run_digest(run_dir: Path) -> tuple[dict[str, Any], list[tuple[str, b
         if line.strip()
     ]
     chunks = [e for e in events if e.get("event") == "chunk"]
-    key_events = [
-        e for e in events
-        if e.get("event") in (
+    key_events: list[dict[str, Any]] = []
+    for e in events:
+        ev = e.get("event")
+        if ev in (
             "sys2_init",
             "sys2_verify",
             "sys2_plan",
             "sys2_timeout",
             "task_completed",
             "wallx_error",
-        )
-    ]
+            "amp1_budget_exhausted",
+        ):
+            key_events.append(e)
+        elif ev == "agent_turn":
+            key_events.append(
+                {
+                    "event": "agent_turn",
+                    "turn": e.get("turn"),
+                    "think_s": e.get("think_s"),
+                    "text": str(e.get("text") or "")[:240],
+                    "tool_calls": [
+                        {"name": c.get("name"), "args": c.get("args")}
+                        for c in (e.get("tool_calls") or [])
+                    ],
+                }
+            )
+        elif ev == "tool_result":
+            res = e.get("result") or {}
+            key_events.append(
+                {
+                    "event": "tool_result",
+                    "turn": e.get("turn"),
+                    "tool": e.get("tool"),
+                    "status": res.get("status"),
+                    "stop_reason": res.get("stop_reason"),
+                    "chunks_executed": res.get("chunks_executed"),
+                    "elapsed_tool_s": res.get("elapsed_tool_s"),
+                }
+            )
 
-    # Summarize chunk latency & stage dwell times without flooding tokens
+    # Summarize chunk latency & stage/tool dwell times without flooding tokens
     stage_counts: dict[str, int] = {}
     slow_chunks: list[dict[str, Any]] = []
     for c in chunks:
-        st = str(c.get("stage", ""))
+        st = str(c.get("stage") or c.get("tool") or "")
         stage_counts[st] = stage_counts.get(st, 0) + 1
         if float(c.get("ms", 0)) >= 2500.0:
             slow_chunks.append({"chunk": c.get("chunk"), "ms": c.get("ms"), "instruction": c.get("instruction")})

@@ -1,5 +1,6 @@
 # Secrets & local API keys (NEVER commit)
 gptapi.txt
+gptapinew.txt
 dsapi.txt
 .env
 .env.*

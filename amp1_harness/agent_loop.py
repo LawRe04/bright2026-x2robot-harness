@@ -21,7 +21,7 @@ from agent_harness.vertex_agent import _parse_json_object
 
 from .depth import BaseDepthProvider, render_depth_colormap_jpeg
 from .robot_bridge import RobotBridge
-from .tool_specs import ToolExecutor, build_tool_definitions, to_openai_tools, to_vertex_tools
+from .tool_specs import ToolExecutor, build_tool_definitions, to_chat_completions_tools, to_openai_tools, to_vertex_tools
 
 
 @dataclass
@@ -257,6 +257,114 @@ class OpenAIAgentBackend(BaseAgentBackend):
             )
 
 
+def _chat_visual_blocks(header: str, images: list[tuple[str, bytes]]) -> list[dict[str, Any]]:
+    blocks: list[dict[str, Any]] = [{"type": "text", "text": header}]
+    for label, data in images:
+        blocks.append({"type": "text", "text": f"Image [{label}]:"})
+        blocks.append({"type": "image_url", "image_url": {"url": _jpeg_data_url(data)}})
+    return blocks
+
+
+class ChatCompletionsAgentBackend(BaseAgentBackend):
+    """Multi-turn vision + function-calling backend via OpenAI-compatible /v1/chat/completions (e.g. DeepSeek-Flash)."""
+
+    def __init__(
+        self,
+        api_key: str,
+        tool_defs: list[dict[str, Any]],
+        model: str = "deepseek-flash",
+        base_url: str = "https://api.deepseek.com",
+        proxy: str | None = None,
+        timeout_s: float = 60.0,
+        keep_recent_visual_turns: int = 2,
+    ):
+        self.model = model
+        self.keep_recent_visual_turns = keep_recent_visual_turns
+        self.chat_tools = to_chat_completions_tools(tool_defs)
+        self.client = OpenAI(
+            api_key=api_key,
+            base_url=base_url,
+            http_client=httpx.Client(
+                proxy=proxy,
+                trust_env=False,
+                timeout=timeout_s,
+            ),
+        )
+        self.messages: list[Any] = []
+
+    def start(self, system_prompt: str, initial_text: str, initial_images: list[tuple[str, bytes]]) -> None:
+        self.messages = [
+            {"role": "system", "content": system_prompt},
+            {"role": "user", "content": _chat_visual_blocks(initial_text, initial_images)},
+        ]
+
+    def next_step(self) -> AgentStep:
+        outbound = prune_openai_visual_messages(self.messages, keep_recent_visual_turns=self.keep_recent_visual_turns)
+        resp = self.client.chat.completions.create(
+            model=self.model,
+            messages=outbound,
+            tools=self.chat_tools,
+            tool_choice="auto",
+        )
+        msg = resp.choices[0].message
+        text = (msg.content or "").strip()
+        raw_calls = msg.tool_calls or []
+        asst: dict[str, Any] = {"role": "assistant", "content": msg.content or ""}
+        rc = getattr(msg, "reasoning_content", None)
+        if rc is not None:
+            asst["reasoning_content"] = rc
+        parsed_calls: list[AgentToolCall] = []
+        if raw_calls:
+            asst["tool_calls"] = []
+            for tc in raw_calls:
+                raw_args = tc.function.arguments or "{}"
+                args = json.loads(raw_args) if isinstance(raw_args, str) else dict(raw_args)
+                asst["tool_calls"].append(
+                    {
+                        "id": str(tc.id),
+                        "type": "function",
+                        "function": {"name": str(tc.function.name), "arguments": raw_args},
+                    }
+                )
+                parsed_calls.append(
+                    AgentToolCall(
+                        call_id=str(tc.id),
+                        name=str(tc.function.name),
+                        arguments=args,
+                    )
+                )
+        self.messages.append(asst)
+        return AgentStep(text=text, tool_calls=parsed_calls)
+
+    def append_tool_results(
+        self,
+        results: list[tuple[AgentToolCall, dict[str, Any], list[tuple[str, bytes]]]],
+    ) -> None:
+        collected_images: list[tuple[str, bytes]] = []
+        tags: list[str] = []
+        for call, payload, images in results:
+            self.messages.append(
+                {
+                    "role": "tool",
+                    "tool_call_id": call.call_id,
+                    "content": json.dumps(payload, ensure_ascii=False),
+                }
+            )
+            if images:
+                tags.append(call.name)
+                collected_images.extend(images)
+        if collected_images:
+            self.messages.append(
+                {
+                    "role": "user",
+                    "content": _chat_visual_blocks(
+                        f"Visual observations after tool(s) {', '.join(tags)}:",
+                        collected_images,
+                    ),
+                }
+            )
+
+
 class VertexAgentBackend(BaseAgentBackend):
     """Gemini 4 Argon native multi-turn function-calling backend via `google-genai` (preserves thought_signature)."""
 
@@ -379,13 +487,33 @@ class VertexAgentBackend(BaseAgentBackend):
     ) -> None:
         from google.genai import types
 
-        parts: list[Any] = []
+        fn_parts: list[Any] = []
+        collected_images: list[tuple[str, bytes]] = []
+        tags: list[str] = []
         for call, payload, images in results:
-            parts.append(types.Part.from_function_response(name=call.name, response=payload))
-            for label, data in images:
-                parts.append(types.Part.from_text(text=f"Image [{label}]:"))
-                parts.append(types.Part.from_bytes(data=data, mime_type="image/jpeg"))
-        self.contents.append(types.Content(role="user", parts=parts))
+            fn_parts.append(
+                types.Part(
+                    function_response=types.FunctionResponse(
+                        id=call.call_id,
+                        name=call.name,
+                        response=payload,
+                    )
+                )
+            )
+            if images:
+                tags.append(call.name)
+                collected_images.extend(images)
+        self.contents.append(types.Content(role="tool", parts=fn_parts))
+        if collected_images:
+            self.contents.append(
+                types.Content(
+                    role="user",
+                    parts=self._build_user_parts(
+                        f"Visual observations after tool(s) {', '.join(tags)}:",
+                        collected_images,
+                    ),
+                )
+            )
 
 
 class MockAgentBackend(BaseAgentBackend):
@@ -421,20 +549,29 @@ def build_amp1_system_prompt(
     learned_experience: dict[str, Any],
     allow_direct_motion: bool,
     enable_depth: bool,
+    direct_first: bool = False,
+    allow_vla: bool = True,
 ) -> str:
-    lang_hint = (
-        "向 `run_vla` 传入的 `instruction` 必须是简短自然的中文动作指令（8~20字，例如“抓起深棕色圆碗放到木托盘里”、“把白色小方盒倒扣把木珠全倒入深棕色圆碗”），严禁写底层几何坐标描述。"
-        if lang == "zh"
-        else "Pass short natural English manipulation phrases (6-14 words) to `run_vla`. Never write low-level kinematic phrasing."
-    )
-    direct_hint = (
-        "- You ALSO have direct 0ms precision motor tools (`move_arm_delta`, `set_gripper`) that bypass WALL-OSS.\n"
-        "  Use `run_vla` for rich vision-guided grasping/placing/pouring/sweeping/carrying, and use `move_arm_delta` / "
-        "`set_gripper` whenever WALL-OSS stalls, hits a wrist-tilt limit, blocks the camera with an idle arm, "
-        "needs a clean 5-8cm lift/retract/nudge, or has a wrong visual prior (e.g., nesting a box instead of pouring).\n"
-        if allow_direct_motion
-        else "- Direct Cartesian tools are disabled (`--vla-only`); drive all robot motion via `run_vla`.\n"
-    )
+    if not allow_vla:
+        lang_hint = "本轮纯直控模式（无 VLA），全程使用 `move_arm_delta`、`set_gripper`、`inspect_depth`、`crop_zoom` 闭环视觉伺服操作。"
+        direct_hint = (
+            "- You control the robot directly with 0ms precision motor tools (`move_arm_delta`, `set_gripper`).\n"
+            "  Drive every pick, lift, pour, and place step yourself with closed-loop visual servoing and `inspect_depth`.\n"
+        )
+    else:
+        lang_hint = (
+            "向 `run_vla` 传入的 `instruction` 必须是简短自然的中文动作指令（8~20字，例如“抓起深棕色圆碗放到木托盘里”、“把白色小方盒倒扣把木珠全倒入深棕色圆碗”），严禁写底层几何坐标描述。"
+            if lang == "zh"
+            else "Pass short natural English manipulation phrases (6-14 words) to `run_vla`. Never write low-level kinematic phrasing."
+        )
+        direct_hint = (
+            "- You ALSO have direct 0ms precision motor tools (`move_arm_delta`, `set_gripper`) that bypass WALL-OSS.\n"
+            "  Use `run_vla` for rich vision-guided grasping/placing/pouring/sweeping/carrying, and use `move_arm_delta` / "
+            "`set_gripper` whenever WALL-OSS stalls, hits a wrist-tilt limit, blocks the camera with an idle arm, "
+            "needs a clean 5-8cm lift/retract/nudge, or has a wrong visual prior (e.g., nesting a box instead of pouring).\n"
+            if allow_direct_motion
+            else "- Direct Cartesian tools are disabled (`--vla-only`); drive all robot motion via `run_vla`.\n"
+        )
     depth_hint = (
         "- Depth sensing is ENABLED! Whenever 3D alignment is ambiguous in RGB (e.g., gripper hovering in front of/above "
         "a target box, pouring over a narrow flask neck, or aligning a Hanoi disc over a peg), call `inspect_depth` with "
@@ -449,11 +586,41 @@ def build_amp1_system_prompt(
             "- D4 HANOI WORKFLOW: The official task instruction is verbatim \"把 A 柱的圆盘移到 C 柱。\". "
             "On turn 1, read the three pillars (use `crop_zoom` on any A/B/C marks), record the A/B/C -> left/middle/right mapping and the "
             "disc order per pillar (bottom->top, 1=small, 2=medium, 3=large) via `update_memory`. Before EVERY move call `solve_hanoi` "
-            "with the current pegs and target_peg=C's position, then execute exactly that one move: `run_vla` with a short phrase like "
+            "with the current pegs and target_peg=C's position, then execute exactly that one move (in DIRECT-FIRST MODE with the direct pick-and-place sequence, otherwise with `run_vla`): `run_vla` with a short phrase like "
             "\"抓起左边柱子最上面的小圆盘套到右边柱子上\" (max_chunks 10-16), use `inspect_depth` (P0=disc/gripper, P1=target pillar top) "
             "when alignment over the pillar is unclear, and use `move_arm_delta` for small downward/alignment nudges. After each move, "
             "re-read the pillars from the images and re-run `solve_hanoi` (a disc may have been moved by a human). Never place a larger disc on a smaller one. "
             "Call `finish_task` only when all discs are fully seated on pillar C.\n"
+        )
+
+    d5_hint = ""
+    if task.demo_id == "D5":
+        d5_hint = (
+            "- D5 BOTTLE WORKFLOW: identify the target bottle as stated in the task rules (if the rules name it by position/appearance, trust that and do not wait for a text label; otherwise read its TEXT label with `crop_zoom`, never by cap color alone) and record the bottle and cap-zone positions with `update_memory`. "
+            "To unscrew: keep the bottle steady (hold it with the other arm if it moves), grasp the cap from the side, then rotate the wrist about the bottle's vertical axis "
+            "(`droll`/`dpitch`/`dyaw` - find which one by a probe move and the wrist image; at most ~0.5 rad per chunk), release, regrasp, and repeat until the cap lifts off freely (watch the wrist image and the gripper value). "
+            "Then lift the cap clear, carry it over the cap zone, lower it, open the gripper and retract. Do not touch other objects.\n"
+        )
+
+    no_vla_hint = (
+        "- `run_vla` is DISABLED in this run (the tool does not exist). Ignore every mention of it in these instructions and control the robot only with "
+        "`move_arm_delta` and `set_gripper`.\n"
+        if not allow_vla
+        else ""
+    )
+    direct_first_hint = ""
+    if direct_first and allow_direct_motion:
+        direct_first_hint = (
+            "- DIRECT-FIRST MODE: avoid `run_vla` as much as possible (at most 1-2 calls in the whole episode, only as a last resort). "
+            "Drive the robot yourself with `move_arm_delta` and `set_gripper` using closed-loop visual servoing: after every move read the returned "
+            "proprio_before/proprio_after (exact end-effector pose and gripper value), the three images, and (when useful) `inspect_depth` / `crop_zoom`, then correct.\n"
+            "  1) CALIBRATE FIRST (turn 1-3): with a small probe move (e.g. dx=+0.03, then dy=+0.03, then dz=+0.03 on the arm you will use) compare proprio_before/after and the front/wrist images to learn which proprio axis "
+            "is forward/back, left/right (in the image) and up/down, and probe `set_gripper` to learn which gripper value is open and which is closed. Save the axis map and gripper convention with `update_memory`, then move the probe back.\n"
+            "  2) Use `inspect_depth` with P0=gripper tip and P1=target (disc / pillar top): the camera-frame dxyz tells the remaining 3D offset; convert it to proprio-frame deltas with your calibration, "
+            "and move in big steps (up to 0.08 m per chunk, `chunks` up to 4) while far from the target (>8 cm) and small steps (~0.02 m) only for the final alignment, re-checking after each step. To save time, batch several certain tool calls in one turn (e.g. `set_gripper` then `move_arm_delta`).\n"
+            "  3) A pick-and-place is a sequence: open gripper -> move above the object -> descend -> close gripper -> lift clear -> move above the target -> descend -> open gripper -> lift/retract. "
+            "Verify grasp (wrist image, gripper value) before lifting and verify seating before releasing.\n"
+            "  4) Keep the idle arm out of the camera view and away from the objects.\n"
         )
 
     stages_guide = [
@@ -473,7 +640,7 @@ def build_amp1_system_prompt(
         f"- {lang_hint}\n"
         f"{direct_hint}"
         f"{depth_hint}"
-        f"{hanoi_hint}"
+        f"{hanoi_hint}{d5_hint}{no_vla_hint}{direct_first_hint}"
         "- On turn 1, inspect the initial 3 camera views and record key initial anchor positions (and occluded slots / home spots) "
         "via `update_memory` if useful, then immediately begin executing.\n"
         "- Prefix-cache awareness: changing `run_vla.instruction` costs ~5–7s on WALL-OSS; repeating the exact same instruction "
@@ -484,7 +651,9 @@ def build_amp1_system_prompt(
         "- Never assume an action succeeded: always verify visually from the returned post-execution 3-camera views (and `crop_zoom` "
         "for small text labels, bead counts, or dial marks).\n"
         "- Manage the 8-minute (480s) competition time budget actively; do not burn minutes on tiny stuck corner beads.\n"
-        "- Call `finish_task` ONLY when all required scoring items are visually verified complete.\n"
+        "- Call `finish_task` immediately once all required scoring items are verified complete (e.g., container emptied over the bowl "
+        "with no spilled beads outside, container placed upright back on the table, gripper opened and lifted clear). Do NOT waste extra turns "
+        "moving arms around to double-check dark bowl interiors or manually returning to home pose — calling `finish_task` automatically triggers safe robot homing (`home`)!\n"
     )
 
 
@@ -500,10 +669,13 @@ class AMP1EpisodeRunner:
         lang: str = "zh",
         learned_experience: dict[str, Any] | None = None,
         allow_direct_motion: bool = True,
+        direct_first: bool = False,
+        allow_vla: bool = True,
         depth_provider: BaseDepthProvider | None = None,
         use_grid_overlay: bool = True,
         max_turns: int = 40,
         time_budget_s: float = 480.0,
+        on_task_completed: Any | None = None,
     ):
         self.task = task
         self.bridge = bridge
@@ -512,10 +684,13 @@ class AMP1EpisodeRunner:
         self.lang = lang
         self.learned_experience = learned_experience or {}
         self.allow_direct_motion = allow_direct_motion
+        self.direct_first = direct_first
+        self.allow_vla = allow_vla
         self.depth_provider = depth_provider
         self.use_grid_overlay = use_grid_overlay
         self.max_turns = max_turns
         self.time_budget_s = time_budget_s
+        self.on_task_completed = on_task_completed
 
     async def run(self) -> bool:
         started_at = time.monotonic()
@@ -544,6 +719,8 @@ class AMP1EpisodeRunner:
             learned_experience=self.learned_experience,
             allow_direct_motion=self.allow_direct_motion,
             enable_depth=self.depth_provider is not None,
+            direct_first=self.direct_first,
+            allow_vla=self.allow_vla,
         )
         initial_text = json.dumps(
             {
@@ -584,8 +761,8 @@ class AMP1EpisodeRunner:
             )
 
             if not step.tool_calls:
-                reminder = "No tool was called. Call a tool (`run_vla`, `move_arm_delta`, `observe`, etc.) or `finish_task` when done."
-                if isinstance(self.backend, OpenAIAgentBackend):
+                reminder = "No tool was called. Call a tool (`move_arm_delta`, `set_gripper`, `inspect_depth`, `observe`, etc.) or `finish_task` when done."
+                if isinstance(self.backend, (OpenAIAgentBackend, ChatCompletionsAgentBackend)):
                     self.backend.messages.append({"role": "user", "content": reminder})
                 elif isinstance(self.backend, VertexAgentBackend):
                     from google.genai import types
@@ -628,6 +805,8 @@ class AMP1EpisodeRunner:
                     "Holding safe zero-motion pose until operator presses Ctrl+C on robot.",
                     flush=True,
                 )
+                if self.on_task_completed is not None:
+                    asyncio.create_task(self.on_task_completed())
                 await self.bridge.hold_until_disconnect()
                 return True
 
@@ -641,7 +820,7 @@ def build_openai_backend_from_env(
     keep_recent_visual_turns: int = 2,
 ) -> OpenAIAgentBackend:
     repo_root = Path(__file__).resolve().parent.parent
-    api_key = _read_key_or_file("OPENAI_API_KEY", repo_root / "gptapi.txt")
+    api_key = _read_key_or_file("OPENAI_API_KEY", repo_root / "gptapinew.txt")
     proxy = os.environ.get("OPENAI_PROXY", os.environ.get("HTTPS_PROXY", "http://127.0.0.1:7897")).strip() or None
     return OpenAIAgentBackend(
         api_key=api_key,
@@ -650,6 +829,23 @@ def build_openai_backend_from_env(
         base_url=os.environ.get("OPENAI_BASE_URL", "https://api.openai.com/v1"),
         proxy=proxy,
         reasoning_effort=reasoning_effort,
+        keep_recent_visual_turns=keep_recent_visual_turns,
+    )
+
+
+def build_deepseek_backend_from_env(
+    tool_defs: list[dict[str, Any]],
+    model: str = "deepseek-flash",
+    keep_recent_visual_turns: int = 2,
+) -> ChatCompletionsAgentBackend:
+    repo_root = Path(__file__).resolve().parent.parent
+    ds_key = _read_key_or_file("DEEPSEEK_API_KEY", repo_root / "dsapi.txt")
+    return ChatCompletionsAgentBackend(
+        api_key=ds_key,
+        tool_defs=tool_defs,
+        model=model,
+        base_url=os.environ.get("DEEPSEEK_BASE_URL", "https://api.deepseek.com"),
+        proxy=None,
         keep_recent_visual_turns=keep_recent_visual_turns,
     )
 

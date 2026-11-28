@@ -355,6 +355,9 @@ class DualOpenAISystem2Agent(BaseSystem2Agent):
             "- What exact short WALL-OSS phrasing worked well (`proven_instructions` by stage_id)?\n"
             "- What phrasing or timing caused failure/side-effects (`avoid_pitfalls`)?\n"
             "- What physical/grasp/pour/recovery rules should Planner remember (`lessons`, max 10 concise items)?\n"
+            "STRICT GENERALIZATION RULE: Object positions, orientations, left/right layout, and tightness can change across runs. "
+            "NEVER store absolute workspace coordinates, pixel coordinates, hardcoded left/right object locations, or fixed repetition counts. "
+            "Store ONLY position-invariant manipulation principles, robot-frame kinematics, effective short VLA phrasings, and visual closed-loop checks.\n"
             "Deduplicate and keep everything concise (in Chinese). Return STRICT JSON with keys:\n"
             "{\n"
             '  "lessons": [{"stage_id": "...", "rule": "...", "evidence": "..."}],\n'
@@ -373,7 +376,13 @@ class DualOpenAISystem2Agent(BaseSystem2Agent):
             content.append({"type": "text", "text": f"Keyframe: {name}"})
             content.append({"type": "image_url", "image_url": {"url": _jpeg_data_url(data)}})
 
-        out = self._call_json(self.planner_client, self.planner_model, system_prompt, content)
+        out = self._call_json(
+            self.planner_client,
+            self.planner_model,
+            system_prompt,
+            content,
+            reasoning_effort=self.planner_reasoning_effort,
+        )
         return {
             "demo_id": existing_experience.get("demo_id", ""),
             "runs_summarized": existing_experience.get("runs_summarized", []),
@@ -392,7 +401,7 @@ def build_dual_openai_agent_from_env(
     allow_crop_zoom: bool = True,
 ) -> DualOpenAISystem2Agent:
     repo_root = Path(__file__).resolve().parent.parent
-    gpt_key = _read_key_or_file("OPENAI_API_KEY", repo_root / "gptapi.txt")
+    gpt_key = _read_key_or_file("OPENAI_API_KEY", repo_root / "gptapinew.txt")
     ds_key = _read_key_or_file("DEEPSEEK_API_KEY", repo_root / "dsapi.txt")
     planner_proxy = os.environ.get("OPENAI_PROXY", os.environ.get("HTTPS_PROXY", "http://127.0.0.1:7897")).strip() or None
     effort = (

@@ -113,13 +113,15 @@
     <span class="field"><label>主脑</label>
       <select id="cfg-backend">
         <option value="openai" selected>GPT-6.2 Astra</option>
+        <option value="deepseek">DeepSeek-Flash</option>
         <option value="vertex">Gemini 4 Argon</option>
       </select>
     </span>
     <span class="field"><label>思考档</label>
       <select id="cfg-effort">
+        <option value="low" selected>low</option>
         <option value="medium">medium</option>
-        <option value="high" selected>high</option>
+        <option value="high">high</option>
         <option value="xhigh">xhigh</option>
       </select>
     </span>
@@ -137,7 +139,15 @@
       </select>
     </span>
     <span class="field"><label><input id="cfg-direct" type="checkbox" checked/> 允许直控微调</label></span>
+    <span class="field"><label>VLA</label>
+      <select id="cfg-vlamode">
+        <option value="available" selected>可调用（Agent 自选）</option>
+        <option value="direct_first">尽量不用（直控优先）</option>
+        <option value="off">完全禁用</option>
+      </select>
+    </span>
     <span class="field"><label><input id="cfg-early" type="checkbox"/> DeepSeek 早停</label></span>
+    <span class="field"><label><input id="cfg-autosum" type="checkbox" checked/> 自动自总结</label></span>
     <span class="field"><label>机器人</label><input id="cfg-host" type="text" value="10.230.24.19" style="width:105px"/></span>
     <span class="field"><label>SSH密码</label><input id="cfg-pass" type="password" placeholder="输入密码" style="width:76px"/></span>
     <span class="field"><label>查看会话</label>
@@ -267,7 +277,10 @@
         depth_url: `http://${$("cfg-host").value.trim()}:8090`,
         infer_type: $("cfg-infer").value,
         direct_motion: $("cfg-direct").checked,
+        vla_mode: $("cfg-vlamode").value,
+        direct_first: $("cfg-vlamode").value === "direct_first",
         early_stop: $("cfg-early").checked,
+        auto_summarize: $("cfg-autosum").checked,
         robot_host: $("cfg-host").value.trim(),
         robot_user: "xr",
         robot_pass: $("cfg-pass").value,
@@ -411,6 +424,7 @@
         $("dot-d").className = "dot " + (state.depth_bridge.ok ? "on" : "err");
         $("btn-h-toggle").textContent = state.harness.running ? "停止 Harness" : "启动 Harness";
         $("btn-r-toggle").textContent = state.robot.running ? "停止机器人" : "启动机器人";
+        $("cfg-pass").placeholder = state.has_env_ssh_pass ? "已记录(可留空)" : "输入密码";
 
         // Populate session dropdown cleanly without resetting selection
         const selEl = $("cfg-session");

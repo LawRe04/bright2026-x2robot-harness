@@ -226,12 +226,21 @@ class ProcessManager:
     def _is_running(proc: subprocess.Popen[str] | None) -> bool:
         return proc is not None and proc.poll() is None
 
-    def _pump_logs(self, proc: subprocess.Popen[str], buf: deque[str]) -> None:
+    def _pump_logs(self, proc: subprocess.Popen[str], buf: deque[str], is_harness: bool = False) -> None:
         assert proc.stdout is not None
+        auto_homed = False
         for line in proc.stdout:
             clean = line.rstrip("\r\n")
             if clean:
                 buf.append(clean)
+                if is_harness and not auto_homed and "[amp1] TASK COMPLETED" in clean:
+                    auto_homed = True
+                    buf.append("[console] Task completed -> auto-homing robot (--home-on-stop)...")
+                    threading.Thread(
+                        target=self.stop_robot,
+                        args=(dict(self.robot_config),),
+                        daemon=True,
+                    ).start()
 
     def start_harness(self, cfg: dict[str, Any]) -> dict[str, Any]:
         with self._lock:
@@ -266,6 +275,8 @@ class ProcessManager:
                 backend,
                 "--reasoning-effort",
                 effort,
+                "--vertex-thinking-level",
+                effort.upper(),
                 "--depth-source",
                 depth_source,
                 "--depth-url",
@@ -277,8 +288,15 @@ class ProcessManager:
                 cmd.extend(["--goal", str(cfg["goal"])])
             if not cfg.get("direct_motion", True):
                 cmd.append("--vla-only")
+            vla_mode = str(cfg.get("vla_mode") or ("direct_first" if cfg.get("direct_first") else "available"))
+            if vla_mode == "direct_first":
+                cmd.extend(["--direct-first", "--max-turns", "120"])
+            elif vla_mode == "off":
+                cmd.extend(["--no-vla", "--max-turns", "120"])
             if cfg.get("early_stop", False):
                 cmd.append("--early-stop")
+            if cfg.get("auto_summarize", False):
+                cmd.append("--auto-summarize")
             if cfg.get("model"):
                 cmd.extend(["--model", str(cfg["model"])])
 
@@ -300,10 +318,25 @@ class ProcessManager:
             self.harness_proc = proc
             self.harness_config = dict(cfg)
             self.harness_started_at = time.time()
-            threading.Thread(target=self._pump_logs, args=(proc, self.harness_logs), daemon=True).start()
+            threading.Thread(target=self._pump_logs, args=(proc, self.harness_logs, True), daemon=True).start()
             return {"ok": True, "pid": proc.pid, "cmd": cmd}
 
-    def stop_harness(self) -> dict[str, Any]:
+    def stop_harness(self, wait_for_summarize_s: float = 0.0) -> dict[str, Any]:
+        if wait_for_summarize_s > 0.0:
+            deadline = time.monotonic() + wait_for_summarize_s
+            while time.monotonic() < deadline:
+                with self._lock:
+                    if not self._is_running(self.harness_proc):
+                        break
+                    logs = list(self.harness_logs)
+                started = any("[amp1:experience] auto-summarizing" in ln for ln in logs)
+                finished = any("[amp1:experience] updated" in ln for ln in logs)
+                if finished:
+                    break
+                if not started and time.monotonic() > deadline - (wait_for_summarize_s - 2.0):
+                    break
+                time.sleep(0.3)
+
         with self._lock:
             proc = self.harness_proc
             if not self._is_running(proc):
@@ -323,6 +356,12 @@ class ProcessManager:
             self.harness_proc = None
             return {"ok": True}
 
+    def _resolve_robot_pass(self, cfg: dict[str, Any]) -> str:
+        raw = str(cfg.get("robot_pass") or os.environ.get("ROBOT_SSH_PASS", "")).strip()
+        if raw:
+            return raw
+        return str(load_dotenv_file(self.env_file).get("ROBOT_SSH_PASS", "")).strip()
+
     def start_robot(self, cfg: dict[str, Any]) -> dict[str, Any]:
         with self._lock:
             if self._is_running(self.robot_proc):
@@ -330,7 +369,7 @@ class ProcessManager:
 
             robot_host = str(cfg.get("robot_host", "10.230.24.19")).strip()
             robot_user = str(cfg.get("robot_user", "xr")).strip()
-            robot_pass = str(cfg.get("robot_pass") or os.environ.get("ROBOT_SSH_PASS", "")).strip()
+            robot_pass = self._resolve_robot_pass(cfg)
             if not robot_pass:
                 return {"ok": False, "error": "Missing robot SSH password (enter in UI or set ROBOT_SSH_PASS)"}
 
@@ -388,7 +427,7 @@ class ProcessManager:
         """Send SIGINT directly to `start_ex001.py` inside the robot container so `--home-on-stop` homes cleanly."""
         robot_host = str(cfg.get("robot_host", self.robot_config.get("robot_host", "10.230.24.19"))).strip()
         robot_user = str(cfg.get("robot_user", self.robot_config.get("robot_user", "xr"))).strip()
-        robot_pass = str(cfg.get("robot_pass") or os.environ.get("ROBOT_SSH_PASS", "")).strip()
+        robot_pass = self._resolve_robot_pass(cfg)
 
         remote_note = ""
         if robot_pass:
@@ -415,7 +454,7 @@ class ProcessManager:
     def start_depth_bridge(self, cfg: dict[str, Any]) -> dict[str, Any]:
         robot_host = str(cfg.get("robot_host", "10.230.24.19")).strip()
         robot_user = str(cfg.get("robot_user", "xr")).strip()
-        robot_pass = str(cfg.get("robot_pass") or os.environ.get("ROBOT_SSH_PASS", "")).strip()
+        robot_pass = self._resolve_robot_pass(cfg)
         if not robot_pass:
             return {"ok": False, "error": "Missing robot SSH password"}
 
@@ -474,7 +513,7 @@ class ProcessManager:
         return {
             "ts": time.time(),
             "local_ip": detect_local_ip(),
-            "has_env_ssh_pass": bool(os.environ.get("ROBOT_SSH_PASS")),
+            "has_env_ssh_pass": bool(self._resolve_robot_pass({})),
             "harness": {"running": h_running, "pid": h_pid, "config": self.harness_config, "logs": h_logs},
             "robot": {"running": r_running, "pid": r_pid, "config": self.robot_config, "logs": r_logs},
             "depth_bridge": self.check_depth_health(depth_url),
@@ -581,7 +620,8 @@ def make_handler(mgr: ProcessManager):
                 return
             if path == "/api/stop_all":
                 r_res = mgr.stop_robot(body)
-                h_res = mgr.stop_harness()
+                wait_s = 25.0 if mgr.harness_config.get("auto_summarize") else 0.0
+                h_res = mgr.stop_harness(wait_for_summarize_s=wait_s)
                 self._send_json({"ok": True, "robot": r_res, "harness": h_res})
                 return
 
