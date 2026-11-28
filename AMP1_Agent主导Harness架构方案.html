@@ -1,0 +1,686 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AMP1 Agent 主导 Harness 架构设计方案（Astra / Argon + WALL-OSS VLA 工具 + 深度感知）</title>
+  <style>
+    :root {
+      --bg: #f5f7fb; --card: #ffffff; --border: #dde4ee; --fg: #142030; --muted: #58667a;
+      --primary: #2563eb; --primary-soft: #eff6ff; --primary-fg: #ffffff;
+      --teal: #0f766e; --teal-soft: #f0fdfa;
+      --purple: #7c3aed; --purple-soft: #f5f3ff;
+      --success: #15803d; --warning: #b45309; --error: #dc2626; --code-bg: #f1f5f9;
+    }
+    [data-theme="dark"] {
+      --bg: #0b1220; --card: #151f32; --border: #2b3952; --fg: #eef3fb; --muted: #94a3b8;
+      --primary: #60a5fa; --primary-soft: #172554; --primary-fg: #0b1220;
+      --teal: #2dd4bf; --teal-soft: #112a2b;
+      --purple: #a78bfa; --purple-soft: #221a3c;
+      --success: #4ade80; --warning: #fbbf24; --error: #f87171; --code-bg: #0c1424;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--bg); color: var(--fg); font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif; font-size: 14px; line-height: 1.6; }
+    .container { max-width: 1160px; margin: 0 auto; padding: 0 18px; }
+    header { position: sticky; top: 0; z-index: 30; background: var(--bg); border-bottom: 1px solid var(--border); padding: 14px 0 10px; }
+    .flex-between { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
+    .flex-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .badge { display: inline-block; padding: 2px 9px; border-radius: 99px; background: var(--primary); color: var(--primary-fg); font-size: 11px; font-weight: 700; }
+    .badge-teal { background: var(--teal); color: #fff; }
+    .badge-purple { background: var(--purple); color: #fff; }
+    .tag { display: inline-block; padding: 2px 7px; border-radius: 6px; border: 1px solid var(--border); background: var(--bg); font-size: 11px; color: var(--muted); }
+    h1 { font-size: 19px; margin: 0; }
+    h2 { font-size: 15px; margin: 0 0 10px 0; }
+    h3 { font-size: 13.5px; margin: 0 0 6px 0; }
+    .muted { color: var(--muted); font-size: 12.5px; }
+    .nav { display: flex; gap: 8px; margin-top: 12px; overflow-x: auto; padding-bottom: 2px; }
+    .tab-btn, .btn-sm { padding: 6px 13px; border-radius: 8px; border: 1px solid var(--border); background: var(--card); color: var(--fg); font-size: 12.5px; font-weight: 600; cursor: pointer; white-space: nowrap; transition: all 0.15s; }
+    .tab-btn.active, .btn-sm.active { background: var(--primary); color: var(--primary-fg); border-color: var(--primary); }
+    .btn-sm { padding: 4px 10px; background: var(--bg); font-weight: 500; font-size: 12px; }
+    main { padding: 20px 0 48px; }
+    .stack > * + * { margin-top: 18px; }
+    .stack-sm > * + * { margin-top: 10px; }
+    .hidden { display: none !important; }
+    .card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 16px; }
+    .card-primary { border: 2px solid var(--primary); }
+    .card-teal { border: 2px solid var(--teal); }
+    .card-purple { border: 2px solid var(--purple); }
+    .card-warn { border: 2px solid var(--warning); }
+    .subcard { background: var(--bg); border: 1px solid var(--border); border-radius: 8px; padding: 12px; }
+    .grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+    .grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+    @media (max-width: 860px) { .grid-2, .grid-3 { grid-template-columns: 1fr; } }
+    table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+    th, td { text-align: left; padding: 9px 10px 9px 0; border-bottom: 1px solid var(--border); vertical-align: top; }
+    th { color: var(--muted); font-weight: 600; }
+    .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; }
+    code { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; background: var(--code-bg); padding: 1px 5px; border-radius: 4px; font-size: 12px; }
+    pre { margin: 0; padding: 12px; border-radius: 8px; background: var(--code-bg); border: 1px solid var(--border); overflow-x: auto; font-size: 12px; }
+    pre code { background: transparent; padding: 0; line-height: 1.55; }
+    .c-primary { color: var(--primary); } .c-teal { color: var(--teal); } .c-purple { color: var(--purple); }
+    .c-success { color: var(--success); } .c-warning { color: var(--warning); } .c-error { color: var(--error); }
+    .pill-filter { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 12px; }
+    .trace-step { border-left: 3px solid var(--primary); padding-left: 12px; margin-left: 4px; }
+    .trace-step.depth { border-left-color: var(--teal); }
+    .trace-step.direct { border-left-color: var(--purple); }
+    .trace-step.done { border-left-color: var(--success); }
+    .bar-wrap { position: relative; width: 100%; height: 22px; border-radius: 6px; background: var(--card); border: 1px solid var(--border); overflow: hidden; display: flex; }
+    .bar-seg { height: 100%; transition: width 0.25s ease; }
+    .bar-cap { position: absolute; top: 0; bottom: 0; border-left: 2px dashed var(--error); }
+    input[type="range"] { width: 100%; accent-color: var(--primary); cursor: pointer; }
+    label.chk { display: flex; align-items: flex-start; gap: 8px; cursor: pointer; font-size: 12.5px; }
+    label.chk input { margin-top: 3px; accent-color: var(--primary); }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="container">
+      <div class="flex-between">
+        <div>
+          <div class="flex-row">
+            <span class="badge">amp1_harness · 新范式</span>
+            <span class="badge badge-purple">Astra / Argon 主导</span>
+            <span class="badge badge-teal">VLA 作为工具 + 深度感知</span>
+            <h1>AMP1 风格 Agent 主导具身 Harness 架构方案</h1>
+          </div>
+          <div class="muted" style="margin-top:4px">
+            代码目录：<code>amp1_harness/</code>（完全独立，不改动原有 <code>agent_harness/</code>）｜离线单测已 100% 通过｜兼容 Quanta X1 Pro 现有 <code>start_ex001.sh</code>
+          </div>
+        </div>
+        <div class="flex-row">
+          <button id="theme-toggle" class="btn-sm">深色 / 浅色</button>
+        </div>
+      </div>
+
+      <nav class="nav" role="tablist">
+        <button class="tab-btn active" data-tab="shift">1. 为什么换范式（旧 vs 新）</button>
+        <button class="tab-btn" data-tab="arch">2. 核心架构与数据流详图</button>
+        <button class="tab-btn" data-tab="tools">3. 9 大工具、深度感知与安全护栏</button>
+        <button class="tab-btn" data-tab="walkthrough">4. D3 实战推演 & 8 分钟模拟器</button>
+        <button class="tab-btn" data-tab="launch">5. 确认清单 & 现场测试命令</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- TAB 1: PARADIGM SHIFT -->
+    <section id="tab-shift" class="tab-panel stack">
+      <div class="card card-primary stack-sm">
+        <div class="c-primary" style="font-size:13px;font-weight:700">一句话总结新思路（参考 Apple AMP1 · arXiv:2611.09892）</div>
+        <div>
+          不再把 <strong>WALL-OSS 1.0 VLA</strong> 当成失控奔跑的主循环、靠旁路大模型“打补丁改字”；而是把控制权彻底交还给 <strong>GPT-6.2 Astra / Gemini 4 Argon</strong>，运行一个原生的 <strong>多轮 Tool-Calling 自主代理循环</strong>：
+          <strong>VLA（<code>run_vla</code>）降级为 Agent 按需调用的技能工具</strong>，同时为 Agent 配齐 <strong>深度测量工具（<code>inspect_depth</code>）</strong>、<strong>局部放大镜（<code>crop_zoom</code>）</strong> 与 <strong>0ms 精确笛卡尔/腕部/夹爪微调工具（<code>move_arm_delta</code> / <code>set_gripper</code>）</strong>。
+        </div>
+      </div>
+
+      <div class="card" style="overflow-x:auto">
+        <h2>范式对比：旧 <code>agent_harness</code>（VLA 主导） vs 新 <code>amp1_harness</code>（Agent 主导）</h2>
+        <table style="min-width:740px">
+          <thead>
+            <tr>
+              <th style="width:16%">对比维度</th>
+              <th style="width:40%">旧方案：<code>agent_harness</code>（VLA 主导）</th>
+              <th style="width:44%" class="c-primary">★ 新方案：<code>amp1_harness</code>（Astra / Argon 主导）</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong>主控制权</strong></td>
+              <td>机器人不断把帧推给 WALL-OSS 狂跑；System 2 在旁路等心跳/看门狗被动唤醒，靠改写 Blackboard 字符串间接干预。</td>
+              <td><strong>Astra / Argon 掌握唯一控制权</strong>：先看三路图 + 深度 + 精确位姿 → 自主决策调用哪个工具 → 机械臂执行完毕并静止等下一步指令。</td>
+            </tr>
+            <tr>
+              <td><strong>VLA 角色</strong></td>
+              <td>唯一执行通道；哪怕遇到 VLA 先验错误或腕限位，也只能反复换中文提示词“求 VLA 听懂”。</td>
+              <td><strong>可调用的技能工具 <code>run_vla(instruction, max_chunks, early_stop_condition, freeze_arm)</code></strong>：擅长抓、放、扫、端盘时调用；一旦卡死立即切直控接管。</td>
+            </tr>
+            <tr>
+              <td><strong>上下文与记忆</strong></td>
+              <td>每次 Planner 都是无状态单轮 JSON 调用，靠外挂 <code>world_memory</code> 拼接上下文。</td>
+              <td><strong>原生多轮 Tool-Calling 会话</strong>（保留推理连贯性 + 滑动窗口图像剪枝防 Token 膨胀 + <code>update_memory</code> 显式笔记）。</td>
+            </tr>
+            <tr>
+              <td><strong>深度感知</strong></td>
+              <td>仅 2D RGB 图像，前视相机极易产生“抓手在盒子前方悬空却以为已对准”的深度歧义。</td>
+              <td><strong>新增 <code>inspect_depth</code> 工具</strong>：支持 <strong>ROS2 硬件真深度（mm + 相机内参 3D 反投影）</strong> 或 <strong>本机单目米制深度</strong>，直接给出 <code>P0→P1</code> 三维距离差与伪彩标尺图。</td>
+            </tr>
+            <tr>
+              <td><strong>精确微调 / 破僵局</strong></td>
+              <td>无；只能靠自然语言微调，且每次改指令都要交 ~7s WALL-OSS 前缀重算税。</td>
+              <td><strong>0ms <code>move_arm_delta</code> / <code>set_gripper</code></strong>：直接合成五次多项式平滑 32 帧轨迹，绕过 WALL-OSS，零延迟完成抬高、翻腕、退臂、松爪。</td>
+            </tr>
+            <tr>
+              <td><strong>静止安全态</strong></td>
+              <td>需额外加 <code>planner_ready</code> 门控拦截 VLA；中间容易多跑出几拍把东西碰翻。</td>
+              <td><strong>天生按需驱动</strong>：Agent 思考期间 <code>RobotBridge</code> 持有当前观测帧不回包，机械臂自然静止（已在真机 Run #10+ 验证 34s 静驻无断连）。</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div>
+        <h2>直接针对 D3 实机 Run #4 / #5 / #8 踩过的 4 个真实坑，新架构如何根治</h2>
+        <div class="grid-2" style="font-size:12.5px">
+          <div class="card stack-sm">
+            <div class="flex-between"><strong>痛点 1：Run #4 倒珠卡最后 3 颗（腕限位）</strong><span class="tag c-purple">直控破局</span></div>
+            <div class="muted">旧版：连换 6 次中文提示词“轻抖/倒扣”，VLA 始终原地不动。</div>
+            <div class="subcard"><strong class="c-purple">新解：</strong>Astra 看见仅剩 3 颗卡角，直接调 <code>move_arm_delta(arm="right", dz=0.06, droll=-0.50)</code>，0ms 抬高 6cm + 翻腕 29°，一击倒空。</div>
+          </div>
+
+          <div class="card stack-sm">
+            <div class="flex-between"><strong>痛点 2：Run #8 VLA 把白盒直接套进圆碗</strong><span class="tag c-primary">短步长 + 接管</span></div>
+            <div class="muted">旧版：WALL-OSS 对“白盒+碗”有极强“套放”先验，一连跑 16 拍把整盒塞碗里。</div>
+            <div class="subcard"><strong class="c-primary">新解：</strong>Astra 只让 <code>run_vla("抓起白色小方盒", max_chunks=6)</code> 抓起即停，随后直接用 <code>move_arm_delta</code> 移至碗口上方并翻腕倾倒，彻底绕开错误先验。</div>
+          </div>
+
+          <div class="card stack-sm">
+            <div class="flex-between"><strong>痛点 3：Run #5 左臂放碗后挡视野 / 闲置臂乱抓</strong><span class="tag c-purple">显式退臂 + 按需锁臂</span></div>
+            <div class="muted">旧版：放碗后左臂悬在碗正上方挡前视；全局锁臂又破坏双臂自然避让。</div>
+            <div class="subcard"><strong class="c-purple">新解：</strong>放碗后调一次 <code>move_arm_delta(arm="left", dz=0.08, dy=0.08)</code> 主动退开视野；仅在特定 <code>run_vla</code> 调用中按需传 <code>freeze_arm="left"</code>。</div>
+          </div>
+
+          <div class="card stack-sm">
+            <div class="flex-between"><strong>痛点 4：Run #5 右爪空中闭爪（RGB 深度歧义）</strong><span class="tag c-teal">深度测量</span></div>
+            <div class="muted">旧版：前视 2D 图看不出夹爪在白盒正上方还是偏前 10cm，空抓闭爪后遮挡视野。</div>
+            <div class="subcard"><strong class="c-teal">新解：</strong>调 <code>inspect_depth(camera="front", points=[[y_爪, x_爪], [y_盒, x_盒]])</code>，直接读出 <code>dz = +0.11m</code>（偏浅 11cm），先精准前移再抓。</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 2: ARCHITECTURE DIAGRAM -->
+    <section id="tab-arch" class="tab-panel hidden stack">
+      <div class="card">
+        <div class="flex-between" style="margin-bottom:10px">
+          <h2 style="margin:0">AMP1 Agent 主导 Harness 完整架构图</h2>
+          <span class="muted">原生多轮 Function Calling · 双通道运动执行 · 可插拔深度感知 · 零改动机器人端推理脚本</span>
+        </div>
+        <div style="overflow-x:auto">
+          <svg viewBox="0 0 1000 490" style="width:100%;min-width:780px;height:auto" xmlns="http://www.w3.org/2000/svg">
+            <defs>
+              <marker id="a-pri" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 1 L10 5 L0 9z" fill="var(--primary)"/></marker>
+              <marker id="a-teal" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 1 L10 5 L0 9z" fill="var(--teal)"/></marker>
+              <marker id="a-pur" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 1 L10 5 L0 9z" fill="var(--purple)"/></marker>
+              <marker id="a-mut" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 1 L10 5 L0 9z" fill="var(--muted)"/></marker>
+            </defs>
+
+            <!-- TOP LAYER: PRIMARY AGENT -->
+            <rect x="14" y="12" width="972" height="114" rx="14" fill="var(--purple-soft)" stroke="var(--purple)" stroke-width="2"/>
+            <text x="30" y="33" fill="var(--purple)" font-size="11.5" font-weight="700">PRIMARY AGENT LOOP · 主控大脑（amp1_harness/agent_loop.py）</text>
+
+            <rect x="30" y="44" width="445" height="68" rx="10" fill="var(--card)" stroke="var(--purple)" stroke-width="1.8"/>
+            <text x="252" y="65" text-anchor="middle" fill="var(--purple)" font-size="12.5" font-weight="700">GPT-6.2 Astra (OpenAI) / Gemini 4 Argon (Vertex AI)</text>
+            <text x="252" y="83" text-anchor="middle" fill="var(--fg)" font-size="10.5">原生多轮 Function Calling（ReAct）｜自主规划、校验、选工具、纠错</text>
+            <text x="252" y="99" text-anchor="middle" fill="var(--muted)" font-size="10">Argon 保留 thought_signature｜Astra 走代理 127.0.0.1:7897</text>
+
+            <rect x="498" y="44" width="232" height="68" rx="10" fill="var(--card)" stroke="var(--border)" stroke-width="1.5"/>
+            <text x="614" y="65" text-anchor="middle" fill="var(--fg)" font-size="11.5" font-weight="700">滑动窗口上下文管理器</text>
+            <text x="614" y="83" text-anchor="middle" fill="var(--muted)" font-size="10">• 钉住首帧（初始摆场锚点）</text>
+            <text x="614" y="98" text-anchor="middle" fill="var(--muted)" font-size="10">• 仅保留最近 K=2 轮图像，旧图折叠</text>
+
+            <rect x="748" y="44" width="222" height="68" rx="10" fill="var(--card)" stroke="var(--border)" stroke-width="1.5"/>
+            <text x="859" y="65" text-anchor="middle" fill="var(--fg)" font-size="11.5" font-weight="700">工作记忆 & 跨轮经验库</text>
+            <text x="859" y="83" text-anchor="middle" fill="var(--muted)" font-size="10">• update_memory（D2槽位/D3原位）</text>
+            <text x="859" y="98" text-anchor="middle" fill="var(--muted)" font-size="10">• 加载 experience/&lt;DEMO&gt;.json</text>
+
+            <!-- MIDDLE LAYER: TOOL EXECUTOR -->
+            <rect x="14" y="148" width="972" height="120" rx="14" fill="var(--bg)" stroke="var(--primary)" stroke-width="1.6"/>
+            <text x="30" y="169" fill="var(--primary)" font-size="11.5" font-weight="700">TOOL LAYER · AMP1 工具分发层（amp1_harness/tool_specs.py）</text>
+
+            <rect x="30" y="180" width="295" height="74" rx="10" fill="var(--card)" stroke="var(--teal)" stroke-width="1.8"/>
+            <text x="177" y="200" text-anchor="middle" fill="var(--teal)" font-size="11.5" font-weight="700">感知 & 深度工具（0ms 本地 + 深度）</text>
+            <text x="177" y="218" text-anchor="middle" fill="var(--fg)" font-size="10.5">observe() ｜ crop_zoom(cam, box)</text>
+            <text x="177" y="234" text-anchor="middle" fill="var(--teal)" font-size="10.5" font-weight="600">inspect_depth(cam, points, box)</text>
+            <text x="177" y="247" text-anchor="middle" fill="var(--muted)" font-size="9.5">输出米制距离、3D XYZ、P0→P1 差值 + 伪彩标尺图</text>
+
+            <rect x="345" y="180" width="320" height="74" rx="10" fill="var(--card)" stroke="var(--primary)" stroke-width="2"/>
+            <text x="505" y="200" text-anchor="middle" fill="var(--primary)" font-size="11.5" font-weight="700">技能与直控执行工具（经 RobotBridge）</text>
+            <text x="505" y="218" text-anchor="middle" fill="var(--primary)" font-size="10.5" font-weight="600">run_vla(instr, max_chunks, early_stop, freeze_arm)</text>
+            <text x="505" y="234" text-anchor="middle" fill="var(--purple)" font-size="10.5" font-weight="600">move_arm_delta(arm, dxyz, drpy) ｜ set_gripper()</text>
+            <text x="505" y="247" text-anchor="middle" fill="var(--muted)" font-size="9.5">每次调用返回执行前后 6-DoF 位姿差 + 3 路最新图像</text>
+
+            <rect x="685" y="180" width="285" height="74" rx="10" fill="var(--card)" stroke="var(--border)" stroke-width="1.5"/>
+            <text x="827" y="200" text-anchor="middle" fill="var(--fg)" font-size="11.5" font-weight="700">确定性规则 & 生命周期工具</text>
+            <text x="827" y="218" text-anchor="middle" fill="var(--fg)" font-size="10.5">solve_hanoi(pegs, target_peg) [0ms BFS]</text>
+            <text x="827" y="234" text-anchor="middle" fill="var(--fg)" font-size="10.5">update_memory(patch) ｜ finish_task()</text>
+            <text x="827" y="247" text-anchor="middle" fill="var(--muted)" font-size="9.5">完成后切零运动安全驻留直到人工 Ctrl+C</text>
+
+            <!-- BOTTOM LAYER: BRIDGE + DUAL MOTOR CHANNELS + DEPTH -->
+            <rect x="14" y="294" width="972" height="180" rx="14" fill="var(--bg)" stroke="var(--border)" stroke-width="1.5" stroke-dasharray="6 4"/>
+            <text x="30" y="314" fill="var(--muted)" font-size="11.5" font-weight="700">EXECUTION & SENSING LAYER · RobotBridge（amp1_harness/robot_bridge.py + motion.py + depth.py）</text>
+
+            <!-- Depth providers -->
+            <rect x="30" y="328" width="228" height="130" rx="10" fill="var(--teal-soft)" stroke="var(--teal)" stroke-width="1.6"/>
+            <text x="144" y="349" text-anchor="middle" fill="var(--teal)" font-size="11.5" font-weight="700">深度信息提供器（二选一）</text>
+            <text x="144" y="370" text-anchor="middle" fill="var(--fg)" font-size="10.5" font-weight="600">1. ROS2 真深度（推荐）</text>
+            <text x="144" y="386" text-anchor="middle" fill="var(--muted)" font-size="9.8">ros_depth_bridge.py 跑在 10.230.24.19</text>
+            <text x="144" y="400" text-anchor="middle" fill="var(--muted)" font-size="9.8">HTTP :8090 传 16-bit mm + 内参</text>
+            <text x="144" y="422" text-anchor="middle" fill="var(--fg)" font-size="10.5" font-weight="600">2. 本机单目米制深度</text>
+            <text x="144" y="438" text-anchor="middle" fill="var(--muted)" font-size="9.8">Depth-Anything-V2-Metric (MPS/CPU)</text>
+            <text x="144" y="451" text-anchor="middle" fill="var(--muted)" font-size="9.5">零改动机器人端，插上即用</text>
+
+            <!-- Robot Bridge Center -->
+            <rect x="282" y="328" width="265" height="130" rx="10" fill="var(--card)" stroke="var(--primary)" stroke-width="2"/>
+            <text x="414" y="349" text-anchor="middle" fill="var(--primary)" font-size="12" font-weight="700">RobotBridge（WS :8001）</text>
+            <text x="414" y="369" text-anchor="middle" fill="var(--fg)" font-size="10.5">• 思考期扣留 pending_frame → 机械臂静驻</text>
+            <text x="414" y="387" text-anchor="middle" fill="var(--fg)" font-size="10.5">• 通道 A：转发 WALL-OSS + 看门狗/早停</text>
+            <text x="414" y="405" text-anchor="middle" fill="var(--fg)" font-size="10.5">• 通道 B：合成 32 帧最小加加速度直控</text>
+            <text x="414" y="423" text-anchor="middle" fill="var(--muted)" font-size="10">兼容 Sync / TT-RTC 与 raw JPEG bytes</text>
+            <text x="414" y="445" text-anchor="middle" fill="var(--success)" font-size="10" font-weight="700">↓ 接 Quanta X1 Pro (start_ex001.sh) ↓</text>
+
+            <!-- Upstream WALL-OSS -->
+            <rect x="572" y="328" width="198" height="130" rx="10" fill="var(--card)" stroke="var(--primary)" stroke-width="1.5"/>
+            <text x="671" y="349" text-anchor="middle" fill="var(--primary)" font-size="11.5" font-weight="700">通道 A：WALL-OSS 1.0</text>
+            <text x="671" y="370" text-anchor="middle" fill="var(--muted)" font-size="10">wss://maas-api.x2robot.com</text>
+            <text x="671" y="388" text-anchor="middle" fill="var(--fg)" font-size="10">• 仅在 run_vla() 时被调用</text>
+            <text x="671" y="405" text-anchor="middle" fill="var(--fg)" font-size="10">• 同指令复用 7s 前缀缓存</text>
+            <text x="671" y="422" text-anchor="middle" fill="var(--fg)" font-size="10">• 可选 DeepSeek-Flash 早停</text>
+            <text x="671" y="439" text-anchor="middle" fill="var(--fg)" font-size="10">• 停滞/电流尖峰自动中断</text>
+
+            <!-- Direct Motion -->
+            <rect x="786" y="328" width="184" height="130" rx="10" fill="var(--purple-soft)" stroke="var(--purple)" stroke-width="1.6"/>
+            <text x="878" y="349" text-anchor="middle" fill="var(--purple)" font-size="11.5" font-weight="700">通道 B：0ms 精确直控</text>
+            <text x="878" y="370" text-anchor="middle" fill="var(--fg)" font-size="10">motion.py 本地轨迹合成</text>
+            <text x="878" y="388" text-anchor="middle" fill="var(--fg)" font-size="10">• 首帧=实时位姿（0 跳变）</text>
+            <text x="878" y="405" text-anchor="middle" fill="var(--fg)" font-size="10">• 五次多项式平滑加减速</text>
+            <text x="878" y="422" text-anchor="middle" fill="var(--fg)" font-size="10">• 硬限幅 ±8cm / ±0.55rad</text>
+            <text x="878" y="439" text-anchor="middle" fill="var(--fg)" font-size="10">• 非目标臂严格锁定不动</text>
+
+            <!-- ARROWS -->
+            <line x1="252" y1="112" x2="252" y2="176" stroke="var(--purple)" stroke-width="2" marker-end="url(#a-pur)"/>
+            <line x1="455" y1="178" x2="455" y2="116" stroke="var(--primary)" stroke-width="2" marker-end="url(#a-pri)"/>
+            <line x1="150" y1="254" x2="150" y2="324" stroke="var(--teal)" stroke-width="1.8" marker-end="url(#a-teal)"/>
+            <line x1="414" y1="254" x2="414" y2="324" stroke="var(--primary)" stroke-width="2" marker-end="url(#a-pri)"/>
+            <line x1="547" y1="378" x2="568" y2="378" stroke="var(--primary)" stroke-width="1.8" marker-end="url(#a-pri)"/>
+            <line x1="572" y1="408" x2="551" y2="408" stroke="var(--primary)" stroke-width="1.8" marker-end="url(#a-pri)"/>
+            <line x1="547" y1="435" x2="782" y2="435" stroke="var(--purple)" stroke-width="1.6" stroke-dasharray="4 3" marker-end="url(#a-pur)"/>
+          </svg>
+        </div>
+      </div>
+
+      <div class="grid-3" style="font-size:12.5px">
+        <div class="card stack-sm">
+          <h3 class="c-purple">1. 为什么不会像纯 AMP1 那样超时？</h3>
+          <div class="muted">纯 AMP1（只用笛卡尔航点）完成一次抓放需要 6~10 轮大模型思考。我们把 <strong>WALL-OSS 1.0 封装为宏技能工具</strong>：一次 <code>run_vla(max_chunks=10)</code> 就能一口气完成“接近→抓取→抬起→放入”，<strong>把 8 轮 VLM 决策压缩成 1 轮</strong>，只在 VLA 卡住或需精密微调时才切 <code>move_arm_delta</code>。</div>
+        </div>
+        <div class="card stack-sm">
+          <h3 class="c-primary">2. 滑动窗口视觉剪枝 + 前缀缓存</h3>
+          <div class="muted">多轮对话如果把每次工具返回的 3 张图全留在历史里，10 轮后会有 30+ 张图导致延迟飙升。<code>prune_openai_visual_messages()</code> 与 <code>VertexAgentBackend._pruned_contents()</code> 自动<strong>钉住首帧 + 仅保留最近 2 轮图像</strong>，更早的视觉消息折叠为短文本占位，历史工具 JSON 指标完整保留。</div>
+        </div>
+        <div class="card stack-sm">
+          <h3 class="c-teal">3. 协议完全向后兼容零改造</h3>
+          <div class="muted">机器人端仍使用完全相同的 <code>start_ex001.sh --model-address ws://10.230.24.107:8001</code>（Sync 与 TT-RTC 均兼容）。<code>motion.py</code> 合成的直控动作严格遵循 WALLX 32 帧 <code>left_ee / right_ee</code> 格式，客户端无感知无缝执行。</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 3: TOOLS + DEPTH + SAFETY -->
+    <section id="tab-tools" class="tab-panel hidden stack">
+      <div class="card">
+        <div class="flex-between" style="margin-bottom:8px">
+          <h2 style="margin:0">Agent 可调用的 9 大工具清单（OpenAI & Vertex AI 双协议自动生成）</h2>
+          <div class="pill-filter" style="margin:0">
+            <button class="btn-sm active tool-flt" data-cat="all">全部 (9)</button>
+            <button class="btn-sm tool-flt" data-cat="sense">感知 & 深度 (3)</button>
+            <button class="btn-sm tool-flt" data-cat="motor">运动执行 (3)</button>
+            <button class="btn-sm tool-flt" data-cat="logic">记忆 & 求解 (3)</button>
+          </div>
+        </div>
+
+        <div class="grid-3" id="tool-grid" style="font-size:12.5px">
+          <div class="subcard stack-sm tool-item" data-cat="sense">
+            <div class="flex-between"><strong class="mono c-teal">observe</strong><span class="tag">0ms · 不动臂</span></div>
+            <div class="muted">读取当前三路 RGB（前视叠 LEFT/CENTER/RIGHT 标线）+ 双臂 6-DoF 精确位姿 + 关节电流 + 剩余时间预算。可选附带深度伪彩图。</div>
+          </div>
+
+          <div class="subcard stack-sm tool-item" data-cat="sense">
+            <div class="flex-between"><strong class="mono c-teal">crop_zoom</strong><span class="tag">0ms · 局部放大</span></div>
+            <div class="muted">按 <code>[ymin, xmin, ymax, xmax]</code> (0..1000) 裁切任意一路相机并双三次放大至 ≥320px，专治 D2/D5 小瓶标签 OCR、数木珠、读旋钮刻度。</div>
+          </div>
+
+          <div class="subcard stack-sm tool-item" data-cat="sense" style="border-color:var(--teal)">
+            <div class="flex-between"><strong class="mono c-teal">inspect_depth ★</strong><span class="tag">米制 + 3D 差值</span></div>
+            <div class="muted">传入 <code>points=[[y,x],...]</code> 与可选 <code>box</code>：返回每个点 5×5 中值深度（米）、3D 相机坐标（有内参时）、<strong><code>P0→P1</code> 精确距离差</strong>，并附带带十字准星标注的伪彩深度图。</div>
+          </div>
+
+          <div class="subcard stack-sm tool-item" data-cat="motor" style="border-color:var(--primary)">
+            <div class="flex-between"><strong class="mono c-primary">run_vla ★</strong><span class="tag">WALL-OSS 技能</span></div>
+            <div class="muted">参数：<code>instruction</code>, <code>max_chunks</code> (1..36), <code>early_stop_condition</code>, <code>freeze_arm</code> (<code>none|left|right</code>)。内置停滞/电流看门狗与可选 DeepSeek-Flash 早停；同指令复用 7s 前缀缓存。</div>
+          </div>
+
+          <div class="subcard stack-sm tool-item" data-cat="motor" style="border-color:var(--purple)">
+            <div class="flex-between"><strong class="mono c-purple">move_arm_delta ★</strong><span class="tag">0ms · 精确直控</span></div>
+            <div class="muted">参数：<code>arm</code>, <code>dx/dy/dz</code> (m), <code>droll/dpitch/dyaw</code> (rad), 可选 <code>gripper</code>, <code>chunks</code> (1..4)。五次多项式平滑 32 帧，用于抬高、翻腕倒空、退臂、小幅对准。可用 <code>--vla-only</code> 禁用。</div>
+          </div>
+
+          <div class="subcard stack-sm tool-item" data-cat="motor">
+            <div class="flex-between"><strong class="mono c-purple">set_gripper</strong><span class="tag">0ms · 独立开合</span></div>
+            <div class="muted">保持双臂空间位姿完全不动，平滑开合单侧夹爪至目标值（G 夹爪 <code>0.0</code> 闭合 ~ <code>1.52</code> 张开），解决 VLA 放稳后不肯松爪的问题。</div>
+          </div>
+
+          <div class="subcard stack-sm tool-item" data-cat="logic">
+            <div class="flex-between"><strong class="mono">update_memory</strong><span class="tag">结构化笔记</span></div>
+            <div class="muted">将关键锚点（如 D2 遮挡前各药瓶槽位、D3 主料盒初始坐标、D5 瓶签映射）持久化写入当前回合工作记忆，图像折叠后仍永不遗忘。</div>
+          </div>
+
+          <div class="subcard stack-sm tool-item" data-cat="logic">
+            <div class="flex-between"><strong class="mono">solve_hanoi</strong><span class="tag">0ms · 零违规</span></div>
+            <div class="muted">D4 汉诺塔确定性 BFS 最短路径求解器，任意受扰盘面（含 Case 5 人为挪盘）毫秒给出唯一最优合法步，杜绝“大盘压小盘”扣分。</div>
+          </div>
+
+          <div class="subcard stack-sm tool-item" data-cat="logic">
+            <div class="flex-between"><strong class="mono c-success">finish_task</strong><span class="tag">安全驻留</span></div>
+            <div class="muted">Agent 视觉核验所有得分项完成后显式调用；Harness 切换为连续零运动保持包，直到现场操作员在机器人终端按 <code>Ctrl+C</code> 自动回零。</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="grid-2">
+        <div class="card card-teal stack-sm" style="font-size:12.5px">
+          <h2 class="c-teal" style="margin:0">深度信息双路线方案（<code>amp1_harness/depth.py</code>）</h2>
+          <div class="subcard">
+            <strong class="c-teal">路线 A：Quanta X1 Pro 硬件真深度（<code>--depth-source ros-http</code> · 最推荐）</strong>
+            <div class="muted" style="margin-top:4px">
+              在机器人端（<code>10.230.24.19</code>）跑一份仅 160 行的零侵入脚本 <code>amp1_harness/ros_depth_bridge.py</code>，订阅头/腕相机已对齐的 ROS2 深度 topic 与 <code>camera_info</code>，通过 HTTP <code>:8090/depth?camera=front</code> 输出 16-bit 毫米深度 PNG + 相机内参请求头（<code>fx, fy, cx, cy</code>）。
+              <br/><strong>优势</strong>：毫米级真实深度、支持精确 3D 反投影 <code>(X, Y, Z)</code> 与两点 3D 距离差、&lt;30ms 局域网延迟、不占本机算力。
+            </div>
+          </div>
+          <div class="subcard">
+            <strong>路线 B：本机单目米制深度（<code>--depth-source monocular</code> · 零改机器人端）</strong>
+            <div class="muted" style="margin-top:4px">
+              如果赛场不方便在机器人端多起一个 ROS2 节点，本机直接对 <code>front</code> RGB 帧跑 <code>Depth-Anything-V2-Metric-Indoor-Small</code>（Apple Silicon MPS 加速）。
+              <br/><strong>前提</strong>：在 <code>.venv</code> 安装 <code>pip install torch transformers accelerate</code>（若未安装会立即明确报错，绝不静默造假）。
+            </div>
+          </div>
+          <div class="subcard">
+            <strong>为什么给大模型传“数值 + 伪彩标尺图”双模态？</strong>
+            <div class="muted" style="margin-top:4px">VLM 单独看灰度深度图读不准厘米数；我们把 <strong>Turbo 伪彩色（近红黄 / 远青蓝）+ 底部米制标尺 + 十字准星 <code>P0:0.41m / P1:0.52m</code></strong> 与 <strong>JSON 精确差值 <code>dz_m: +0.11</code></strong> 同时交给 Astra/Argon，兼得全局几何直觉与精确毫米度量。</div>
+          </div>
+        </div>
+
+        <div class="card card-warn stack-sm" style="font-size:12.5px">
+          <h2 class="c-warning" style="margin:0">硬件物理安全护栏（<code>amp1_harness/motion.py</code>）</h2>
+          <div class="subcard"><strong>1. 绝对 0 跳变起始：</strong>每条直控 32 帧轨迹的第 0 帧严格等于该拍实时 <code>obs_state[arm]</code>，绝不使用过时缓存位姿。</div>
+          <div class="subcard"><strong>2. 五次多项式最小加加速度（Minimum-Jerk）：</strong>采用 <code>s(t) = 10t³ - 15t⁴ + 6t⁵</code>，起止速度与加速度均为 0，机械臂启停丝滑无冲击。</div>
+          <div class="subcard"><strong>3. 强制物理限幅：</strong>单 chunk 平移硬限幅 <code>±0.08m</code>（可调 <code>--max-delta-m</code>），单 chunk 旋转硬限幅 <code>±0.55 rad</code>（~31°），G 夹爪硬限幅 <code>[0.0, 1.52]</code>；越界自动截断并在返回 JSON 中标记 <code>clamped: true</code>。</div>
+          <div class="subcard"><strong>4. 非目标臂锁定 + 电流急停：</strong><code>move_arm_delta</code> 执行期间另一臂严格锁在当前位姿；每 chunk 监测 <code>follow1/2_joints_cur</code>，遇电流尖峰立即中止并返回。</div>
+          <div class="subcard"><strong>5. 一键回退纯 VLA 工具模式：</strong>若首测只想验证“Astra 主导 + 纯 VLA 工具”，启动时加 <code>--vla-only</code> 即可彻底隐藏直控工具，先稳后进。</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 4: WALKTHROUGH + SIMULATOR -->
+    <section id="tab-walkthrough" class="tab-panel hidden stack">
+      <div class="card stack-sm">
+        <h2 style="margin:0">D3 谷物站实战推演：Astra 如何混合调用 VLA + 深度 + 精确直控通关</h2>
+        <div class="muted">对比此前 Run #4/#5/#8 卡死场景，展示新架构 6 轮自主闭环（总耗时 ~95–130s，远低于 480s 赛时上限）：</div>
+        <div class="stack-sm" style="font-size:12.5px;margin-top:10px">
+          <div class="trace-step">
+            <strong>Turn 1 — 建图与记录归位锚点</strong>
+            <div class="muted">输入：初始 3 路 RGB + 深度伪彩图 + 双臂初始位姿。Astra 并行调用：</div>
+            <pre><code>update_memory({"white_box_home": "托盘右侧、扫帚左前桌面", "white_box_init_yx": [530, 730], "scattered_beads": false})
+run_vla(instruction="抓起左侧深棕色圆碗放到中间木托盘里", max_chunks=12, early_stop_condition="深棕色圆碗已稳放托盘内且左爪松开")</code></pre>
+          </div>
+
+          <div class="trace-step direct">
+            <strong>Turn 2 — 碗已入盘，0ms 撤开左臂防挡视野（解决 Run #5 痛点）</strong>
+            <div class="muted"><code>run_vla</code> 第 8 拍早停返回；Astra 看到左臂仍停在碗左上方，直接 0ms 撤臂并开抓白盒：</div>
+            <pre><code>move_arm_delta(arm="left", dz=0.07, dy=0.08, chunks=1)   # 0ms 抬高 7cm 向左撤开，不挡相机！
+run_vla(instruction="抓起右侧装着木珠的白色小方盒", max_chunks=8, early_stop_condition="白色小方盒已被右爪抓离桌面")</code></pre>
+          </div>
+
+          <div class="trace-step depth">
+            <strong>Turn 3 — 若右爪接近犹豫，用深度工具 1 秒定位偏差（解决 Run #5 空抓）</strong>
+            <div class="muted">假设 <code>run_vla</code> 因 <code>stalled</code> 提前返回，右爪悬在白盒前方：</div>
+            <pre><code>inspect_depth(camera="front", points=[[460, 710], [530, 730]])
+# 返回：P0(右爪)=0.42m, P1(白盒)=0.51m, deltas_from_P0: dz_m=+0.09m (+9cm 偏浅)
+move_arm_delta(arm="right", dx=0.07, dz=-0.03, chunks=1)
+run_vla(instruction="抓起右侧装着木珠的白色小方盒", max_chunks=6)   # 同指令复用前缀缓存！</code></pre>
+          </div>
+
+          <div class="trace-step direct">
+            <strong>Turn 4 — 倾倒木珠 + 直控突破腕限位（解决 Run #4 & Run #8 痛点）</strong>
+            <div class="muted">白盒已被右爪提起，调用 <code>run_vla</code> 移到碗口倾倒；若剩 2–3 颗卡盒角停滞，直接 0ms 抬高翻腕倒空：</div>
+            <pre><code>run_vla(instruction="把白色小方盒里的棕色木珠倒入深棕色圆碗", max_chunks=10, freeze_arm="left")
+# 返回：stalled，腕图显示剩 3 颗卡在直壁边缘 → 不再换提示词硬磕！
+move_arm_delta(arm="right", dz=0.05, droll=-0.50, chunks=1)   # 0ms 抬高 5cm + 翻腕 29° 倒空！</code></pre>
+          </div>
+
+          <div class="trace-step">
+            <strong>Turn 5 — 白盒归位 & 确认无散珠跳过清扫 → 双臂端盘</strong>
+            <pre><code>run_vla(instruction="把空的白色小方盒放回右侧原处桌面并松开", max_chunks=8, early_stop_condition="空白盒稳放右侧桌面且右爪松开")
+# 视觉确认桌面零散珠，直接跳过清扫：
+run_vla(instruction="双手抓住实木托盘两侧提手平稳端起移动并放下", max_chunks=12, early_stop_condition="托盘已移位稳放且圆碗未翻")</code></pre>
+          </div>
+
+          <div class="trace-step done">
+            <strong>Turn 6 — 视觉验收 & 安全驻留</strong>
+            <pre><code>finish_task(summary="圆碗在托盘内盛满木珠未翻倒，空白盒已归位右侧桌面，桌面无散珠，双臂已松开。")</code></pre>
+          </div>
+        </div>
+      </div>
+
+      <div class="card stack">
+        <div class="flex-between">
+          <div>
+            <h2 style="margin:0">8 分钟（480s）时间预算模拟器</h2>
+            <div class="muted">对比纯 AMP1（无 VLA）vs 旧 VLA 中继 vs 新 AMP1 混合架构（Astra + VLA 工具 + 直控）。</div>
+          </div>
+        </div>
+        <div class="grid-3" style="font-size:12px">
+          <div class="subcard"><div class="flex-between"><span class="muted">子阶段数</span><strong class="mono" id="lbl-stages">5 阶段</strong></div><input id="in-stages" type="range" min="3" max="10" value="5"/></div>
+          <div class="subcard"><div class="flex-between"><span class="muted">单次 Astra 思考耗时</span><strong class="mono" id="lbl-think">5.5 s</strong></div><input id="in-think" type="range" min="2" max="15" step="0.5" value="5.5"/></div>
+          <div class="subcard"><div class="flex-between"><span class="muted">VLA 换指令首拍耗时</span><strong class="mono" id="lbl-prefix">7.0 s</strong></div><input id="in-prefix" type="range" min="1" max="10" step="0.5" value="7.0"/></div>
+          <div class="subcard"><div class="flex-between"><span class="muted">每阶段 VLA 稳态拍数</span><strong class="mono" id="lbl-chunks">8 拍</strong></div><input id="in-chunks" type="range" min="4" max="16" value="8"/></div>
+          <div class="subcard"><div class="flex-between"><span class="muted">僵局/异常次数</span><strong class="mono" id="lbl-stuck">2 次</strong></div><input id="in-stuck" type="range" min="0" max="5" value="2"/></div>
+          <div class="subcard"><div class="flex-between"><span class="muted">每拍稳态执行耗时</span><strong class="mono" id="lbl-step">0.8 s</strong></div><input id="in-step" type="range" min="0.3" max="2.5" step="0.1" value="0.8"/></div>
+        </div>
+        <div id="sim-results" class="stack-sm"></div>
+      </div>
+    </section>
+
+    <!-- TAB 5: CONFIRMATION & LAUNCH COMMANDS -->
+    <section id="tab-launch" class="tab-panel hidden stack">
+      <div class="card card-primary stack-sm" style="font-size:12.5px">
+        <h2 class="c-primary" style="margin:0">开测前请确认这 4 个开关（确定后直接开跑）</h2>
+        <div class="grid-2">
+          <div class="subcard">
+            <strong>1. 主控大模型选择（<code>--backend</code>）：</strong>
+            <div class="muted">• <code>--backend openai</code>：GPT-6.2 Astra（默认 <code>--reasoning-effort high</code>，走本机代理 <code>127.0.0.1:7897</code>，读 <code>gptapi.txt</code>）<br/>• <code>--backend vertex</code>：Gemini 4 Argon（<code>--vertex-thinking-level MEDIUM</code>，自动保留 <code>thought_signature</code>）</div>
+          </div>
+          <div class="subcard">
+            <strong>2. 首测是否开启 0ms 直控微调工具：</strong>
+            <div class="muted">• 默认开启 <code>move_arm_delta</code> / <code>set_gripper</code>（已做 ±8cm / ±0.55rad 硬限幅与最小加加速度平滑）<br/>• 如首轮只想保守测“纯 VLA 作为工具”，加 <code>--vla-only</code> 即可一键关闭直控。</div>
+          </div>
+          <div class="subcard">
+            <strong>3. 深度信息接入路线（<code>--depth-source</code>）：</strong>
+            <div class="muted">• <code>ros-http</code>（推荐）：先在机器人端执行 <code>ros_depth_bridge.py --list-topics</code> 确认深度 topic，起 HTTP 桥<br/>• <code>monocular</code>：本机安装 <code>torch transformers</code> 零改机器人端<br/>• <code>none</code>：先不启深度，跑通主回路后再开。</div>
+          </div>
+          <div class="subcard">
+            <strong>4. 是否开启 <code>run_vla</code> 内置早停（<code>--early-stop</code>）：</strong>
+            <div class="muted">• 开启后，当 Astra 传了 <code>early_stop_condition</code>，后台用直连 <code>deepseek-flash</code>（关思考，~1.5s）每隔 3 拍检查一次，达成即提前结束 rollout 交回主脑。<br/>• 关闭则按 <code>max_chunks</code> + 停滞/电流看门狗返回。</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="grid-2">
+        <div class="card" style="display:flex;flex-direction:column">
+          <div class="flex-between" style="margin-bottom:8px"><h3>命令 1：离线全链路自检（已跑通 4/4）</h3><button class="btn-sm copy-btn" data-target="cmd-test">复制</button></div>
+          <pre><code id="cmd-test">cd /Users/lawre/x2robot && source .venv/bin/activate
+python -m unittest discover -s amp1_harness/tests -v</code></pre>
+        </div>
+
+        <div class="card" style="display:flex;flex-direction:column">
+          <div class="flex-between" style="margin-bottom:8px"><h3>命令 2：机器人端探测并启动 ROS2 真深度桥（可选）</h3><button class="btn-sm copy-btn" data-target="cmd-ros-depth">复制</button></div>
+          <pre><code id="cmd-ros-depth"># 拷贝脚本到机器人宿主机/容器后，先列出实际深度 topic：
+scp amp1_harness/ros_depth_bridge.py xr@10.230.24.19:/tmp/
+ssh xr@10.230.24.19
+source /opt/xr/bot/setup.bash
+python3 /tmp/ros_depth_bridge.py --list-topics
+
+# 替换为上一步查到的实际 topic 启动 :8090 深度桥：
+python3 /tmp/ros_depth_bridge.py --port 8090 \
+  --front-depth /camera_front/aligned_depth_to_color/image_raw \
+  --front-info  /camera_front/aligned_depth_to_color/camera_info</code></pre>
+        </div>
+
+        <div class="card" style="display:flex;flex-direction:column">
+          <div class="flex-between" style="margin-bottom:8px"><h3>命令 3：本机启动新 Harness（GPT-6.2 Astra 主导）</h3><button class="btn-sm copy-btn" data-target="cmd-astra">复制</button></div>
+          <pre><code id="cmd-astra">cd /Users/lawre/x2robot && source .venv/bin/activate
+source agent_harness/.env.local   # 载入 WALLX_API_KEY
+
+# A) 标准模式（Astra + run_vla + 安全直控 + DeepSeek早停）：
+python -m amp1_harness.cli \
+  --demo D3 --case 1 --lang zh \
+  --backend openai --reasoning-effort high \
+  --early-stop
+
+# B) 如已启动机器人端 ROS2 真深度桥，追加两项参数：
+#   --depth-source ros-http --depth-url http://10.230.24.19:8090
+
+# C) 如首测只想用纯 VLA 工具（关闭直控微调），追加：
+#   --vla-only</code></pre>
+        </div>
+
+        <div class="card" style="display:flex;flex-direction:column">
+          <div class="flex-between" style="margin-bottom:8px"><h3>命令 4：切换 Gemini 4 Argon 主导 & 机器人端接入</h3><button class="btn-sm copy-btn" data-target="cmd-argon">复制</button></div>
+          <pre><code id="cmd-argon"># 本机切 Gemini 4 Argon（需 GOOGLE_CLOUD_PROJECT 与 ADC 登录）：
+python -m amp1_harness.cli \
+  --demo D3 --case 1 --lang zh \
+  --backend vertex --model gemini-4-argon \
+  --vertex-thinking-level MEDIUM --early-stop
+
+# 机器人端（10.230.24.19 client 容器内，命令与之前完全一致！）：
+bash /opt/xr/bot/x2robot_client/share/x2robot_client/scripts/start_ex001.sh \
+  --attach --model-address ws://10.230.24.107:8001 \
+  --infer-type async --instruction "task_managed_by_amp1_harness" \
+  --embodiment teletwin_desktop/gripper-g --camera-resize-width 448 \
+  --return-body '{"car_pose":false,"head_pose":false,"lift":false}' \
+  --infer-params '{"action_horizon":32,"control_dt":0.005,"interpolate_multiplier":8,"async_params":{"api_schema":"public_v2","normalization":"provided","algorithm":"training_time_rtc"}}' \
+  --home-on-stop</code></pre>
+        </div>
+      </div>
+
+      <div class="card" style="font-size:12.5px">
+        <h3>新增代码文件总览（完全独立于 <code>agent_harness/</code>）</h3>
+        <table>
+          <thead><tr><th>文件</th><th>职责</th></tr></thead>
+          <tbody>
+            <tr><td class="mono">amp1_harness/motion.py</td><td>五次多项式最小加加速度 32 帧轨迹合成、单轮安全限幅（±8cm / ±0.55rad / 夹爪范围）、零运动保持包。</td></tr>
+            <tr><td class="mono">amp1_harness/robot_bridge.py</td><td>WebSocket 双向桥接：思考期自然静驻、<code>run_vla</code>（看门狗 + 可选早停 + 可选锁臂）、<code>move_arm_delta</code>、<code>set_gripper</code>、<code>hold_until_disconnect</code>。</td></tr>
+            <tr><td class="mono">amp1_harness/depth.py</td><td>双路线深度提供器（<code>RosHttpDepthProvider</code> / <code>MonocularDepthProvider</code>）、5×5 中值采样 + 3D 反投影 + 两点差值 + 带标尺伪彩图渲染。</td></tr>
+            <tr><td class="mono">amp1_harness/ros_depth_bridge.py</td><td>跑在机器人端 <code>10.230.24.19</code> 的独立 ROS2 → HTTP 16-bit 毫米深度与内参服务（含 <code>--list-topics</code> 探测）。</td></tr>
+            <tr><td class="mono">amp1_harness/tool_specs.py</td><td>9 大工具统一 JSON Schema（同时生成 OpenAI & Vertex AI 格式）与 <code>ToolExecutor</code> 分发器。</td></tr>
+            <tr><td class="mono">amp1_harness/agent_loop.py</td><td>AMP1 多轮 Function Calling 主循环（Astra / Argon / Mock 后端、滑动窗口图像剪枝、<code>thought_signature</code> 保留、DeepSeek 早停门）。</td></tr>
+            <tr><td class="mono">amp1_harness/cli.py</td><td>纯终端入口，日志自动落盘至 <code>logs/&lt;时间戳&gt;_amp1_&lt;DEMO&gt;_case&lt;N&gt;/</code>。</td></tr>
+            <tr><td class="mono">amp1_harness/tests/test_amp1_harness.py</td><td>离线全链路单元与 WebSocket 集成测试（覆盖 VLA 早停、深度 3D 查询、安全直控、滑动窗口剪枝、汉诺塔求解）。</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    // Theme toggle
+    const themeBtn = document.getElementById("theme-toggle");
+    if (localStorage.getItem("amp1_theme") === "dark") document.documentElement.setAttribute("data-theme", "dark");
+    themeBtn.addEventListener("click", () => {
+      const dark = document.documentElement.getAttribute("data-theme") === "dark";
+      document.documentElement.setAttribute("data-theme", dark ? "light" : "dark");
+      localStorage.setItem("amp1_theme", dark ? "light" : "dark");
+    });
+
+    // Tabs
+    const tabBtns = document.querySelectorAll(".tab-btn"), tabPanels = document.querySelectorAll(".tab-panel");
+    tabBtns.forEach(btn => btn.addEventListener("click", () => {
+      tabBtns.forEach(b => b.classList.toggle("active", b === btn));
+      tabPanels.forEach(p => p.classList.toggle("hidden", p.id !== "tab-" + btn.dataset.tab));
+    }));
+
+    // Tool filter
+    const fltBtns = document.querySelectorAll(".tool-flt"), toolItems = document.querySelectorAll(".tool-item");
+    fltBtns.forEach(btn => btn.addEventListener("click", () => {
+      fltBtns.forEach(b => b.classList.toggle("active", b === btn));
+      const cat = btn.dataset.cat;
+      toolItems.forEach(el => el.classList.toggle("hidden", cat !== "all" && el.dataset.cat !== cat));
+    }));
+
+    // Copy buttons
+    document.querySelectorAll(".copy-btn").forEach(btn => btn.addEventListener("click", async () => {
+      try {
+        await navigator.clipboard.writeText(document.getElementById(btn.dataset.target).textContent);
+        btn.textContent = "已复制 ✓";
+        setTimeout(() => btn.textContent = "复制", 1500);
+      } catch {
+        btn.textContent = "手动复制";
+        setTimeout(() => btn.textContent = "复制", 1500);
+      }
+    }));
+
+    // 480s Time budget simulator
+    const els = {
+      stages: document.getElementById("in-stages"),
+      think: document.getElementById("in-think"),
+      prefix: document.getElementById("in-prefix"),
+      chunks: document.getElementById("in-chunks"),
+      stuck: document.getElementById("in-stuck"),
+      step: document.getElementById("in-step"),
+    };
+    function updateSim() {
+      const S = +els.stages.value, T = +els.think.value, P = +els.prefix.value,
+            C = +els.chunks.value, K = +els.stuck.value, D = +els.step.value;
+      document.getElementById("lbl-stages").textContent = `${S} 阶段`;
+      document.getElementById("lbl-think").textContent = `${T.toFixed(1)} s`;
+      document.getElementById("lbl-prefix").textContent = `${P.toFixed(1)} s`;
+      document.getElementById("lbl-chunks").textContent = `${C} 拍`;
+      document.getElementById("lbl-stuck").textContent = `${K} 次`;
+      document.getElementById("lbl-step").textContent = `${D.toFixed(1)} s`;
+
+      // 1. Pure AMP1 (Cartesian waypoints only, ~7 turns/stage + 3 turns/stuck)
+      const pureTurns = S * 7 + K * 3;
+      const pureThink = pureTurns * T, pureMove = pureTurns * 1.4;
+
+      // 2. Old VLA-led harness (each stuck retries ~3 prompt rewrites * prefix + chunks)
+      const oldRewrites = S + K * 3;
+      const oldThink = (S + K * 3) * (T * 1.15);
+      const oldMove = oldRewrites * P + (S * C + K * 14) * D;
+
+      // 3. New AMP1 Hybrid (Astra + run_vla + 0ms move_arm_delta for stuck fixes + depth)
+      const newTurns = S + 1 + K * 1.5;
+      const newThink = newTurns * T;
+      const newMove = S * P + S * C * D + K * 2.0; // stuck solved by 1-2 direct chunks (~2s), no 7s prefix tax!
+
+      const cap = 480, scaleMax = Math.max(cap * 1.1, pureThink + pureMove, oldThink + oldMove, newThink + newMove);
+      const rows = [
+        { name: "纯 AMP1 航点模式（不调 VLA）", think: pureThink, move: pureMove, desc: `约 ${pureTurns} 轮大脑思考 + 逐步点动` },
+        { name: "旧方案：VLA 主导 + 换提示词重试", think: oldThink, move: oldMove, desc: `每次僵局换词重算前缀 (${oldRewrites} 次 × ${P}s)` },
+        { name: "★ 新方案：Astra/Argon 主导 + VLA 宏工具 + 0ms 直控", think: newThink, move: newMove, desc: `正常阶段 1 轮 run_vla，僵局 0ms 直控+深度破局`, hi: true },
+      ];
+      document.getElementById("sim-results").innerHTML = rows.map(r => {
+        const total = r.think + r.move;
+        const over = total > cap, warn = !over && total > cap * 0.78;
+        const cls = over ? "c-error" : warn ? "c-warning" : "c-success";
+        const status = over ? `超时 +${Math.round(total - cap)}s` : warn ? `偏紧 · 剩 ${Math.round(cap - total)}s` : `宽裕 · 余量 ${Math.round(cap - total)}s`;
+        const wMove = Math.min(100, (r.move / scaleMax) * 100);
+        const wThink = Math.min(100 - wMove, (r.think / scaleMax) * 100);
+        const capPct = (cap / scaleMax) * 100;
+        return `
+          <div class="subcard ${r.hi ? 'card-primary' : ''} stack-sm" style="font-size:12px">
+            <div class="flex-between">
+              <div><strong class="${r.hi ? 'c-primary' : ''}">${r.name}</strong> <span class="muted">${r.desc}</span></div>
+              <div class="mono"><strong>${Math.round(total)}s</strong> · <span class="${cls}" style="font-weight:700">${status}</span></div>
+            </div>
+            <div class="bar-wrap">
+              <div class="bar-seg" style="width:${wMove}%;background:var(--primary)" title="执行耗时 ${Math.round(r.move)}s"></div>
+              <div class="bar-seg" style="width:${wThink}%;background:var(--purple)" title="思考耗时 ${Math.round(r.think)}s"></div>
+              <div class="bar-cap" style="left:${capPct}%" title="480s 上限"></div>
+            </div>
+            <div class="muted">蓝=机械臂执行与前缀 (${Math.round(r.move)}s) ｜ 紫=大模型思考 (${Math.round(r.think)}s) ｜ 红虚线=480s 红线</div>
+          </div>`;
+      }).join("");
+    }
+    Object.values(els).forEach(e => e.addEventListener("input", updateSim));
+    updateSim();
+  </script>
+</body>
+</html>

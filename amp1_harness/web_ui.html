@@ -1,0 +1,473 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AMP1 Agent Harness · 实时监控与控制台</title>
+  <style>
+    :root {
+      --bg: #0b1220; --panel: #131c2e; --card: #19243b; --border: #2a3954;
+      --fg: #eef3fb; --muted: #93a4be; --primary: #60a5fa; --purple: #a78bfa;
+      --teal: #2dd4bf; --success: #4ade80; --warning: #fbbf24; --error: #f87171;
+      --code-bg: #0c1424;
+    }
+    [data-theme="light"] {
+      --bg: #f4f7fb; --panel: #ffffff; --card: #f8fafc; --border: #dbe3ee;
+      --fg: #132030; --muted: #5a687d; --primary: #2563eb; --purple: #7c3aed;
+      --teal: #0f766e; --success: #15803d; --warning: #b45309; --error: #dc2626;
+      --code-bg: #eef2f7;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--bg); color: var(--fg); font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", sans-serif; font-size: 13px; line-height: 1.5; }
+    header { position: sticky; top: 0; z-index: 30; background: var(--panel); border-bottom: 1px solid var(--border); padding: 10px 16px; }
+    .row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .between { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+    .pill { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border-radius: 99px; border: 1px solid var(--border); background: var(--card); font-size: 11.5px; font-weight: 600; }
+    .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); display: inline-block; }
+    .dot.on { background: var(--success); box-shadow: 0 0 8px var(--success); }
+    .dot.err { background: var(--error); }
+    .btn { padding: 6px 12px; border-radius: 8px; border: 1px solid var(--border); background: var(--card); color: var(--fg); font-size: 12px; font-weight: 600; cursor: pointer; transition: opacity .15s; }
+    .btn:hover { opacity: 0.88; }
+    .btn:disabled { opacity: 0.4; cursor: not-allowed; }
+    .btn-primary { background: var(--primary); color: #071120; border-color: var(--primary); }
+    .btn-success { background: var(--success); color: #051c0d; border-color: var(--success); }
+    .btn-danger { background: var(--error); color: #fff; border-color: var(--error); }
+    .btn-teal { background: var(--teal); color: #041d1c; border-color: var(--teal); }
+    .config-bar { background: var(--panel); border-bottom: 1px solid var(--border); padding: 8px 16px; display: flex; gap: 10px; flex-wrap: wrap; align-items: center; font-size: 12px; }
+    .field { display: inline-flex; align-items: center; gap: 5px; }
+    .field label { color: var(--muted); }
+    select, input[type="text"], input[type="password"], input[type="number"] {
+      background: var(--code-bg); color: var(--fg); border: 1px solid var(--border);
+      border-radius: 6px; padding: 4px 7px; font-size: 12px;
+    }
+    main { display: grid; grid-template-columns: 470px 1fr; gap: 14px; padding: 14px 16px 28px; max-width: 1680px; margin: 0 auto; }
+    @media (max-width: 1080px) { main { grid-template-columns: 1fr; } }
+    .panel { background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 12px; }
+    .stack > * + * { margin-top: 12px; }
+    .cam-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .cam-box { background: var(--code-bg); border: 1px solid var(--border); border-radius: 8px; overflow: hidden; position: relative; min-height: 125px; display: flex; align-items: center; justify-content: center; }
+    .cam-box img { width: 100%; height: auto; display: block; cursor: zoom-in; }
+    .cam-label { position: absolute; top: 5px; left: 6px; background: rgba(0,0,0,0.72); color: #fff; font-size: 10.5px; padding: 1px 6px; border-radius: 4px; font-weight: 600; }
+    .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; }
+    pre { margin: 0; padding: 8px 10px; border-radius: 7px; background: var(--code-bg); border: 1px solid var(--border); overflow-x: auto; font-size: 11.5px; white-space: pre-wrap; word-break: break-word; }
+    .stat-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+    .stat { background: var(--card); border: 1px solid var(--border); border-radius: 8px; padding: 6px 8px; }
+    .stat .k { color: var(--muted); font-size: 10.5px; }
+    .stat .v { font-weight: 700; font-size: 13px; margin-top: 2px; }
+    .tabs { display: flex; gap: 6px; border-bottom: 1px solid var(--border); padding-bottom: 8px; margin-bottom: 10px; }
+    .tab { padding: 4px 10px; border-radius: 7px; border: 1px solid var(--border); background: var(--card); color: var(--muted); cursor: pointer; font-size: 12px; font-weight: 600; }
+    .tab.active { background: var(--primary); color: #071120; border-color: var(--primary); }
+    .timeline { display: flex; flex-direction: column; gap: 10px; max-height: calc(100vh - 205px); overflow-y: auto; padding-right: 4px; }
+    .turn-card { background: var(--card); border: 1px solid var(--border); border-left: 3px solid var(--primary); border-radius: 9px; padding: 10px 12px; }
+    .turn-card.depth { border-left-color: var(--teal); }
+    .turn-card.direct { border-left-color: var(--purple); }
+    .turn-card.done { border-left-color: var(--success); }
+    .badge { display: inline-block; padding: 1px 7px; border-radius: 99px; font-size: 10.5px; font-weight: 700; }
+    .b-vla { background: rgba(96,165,250,0.2); color: var(--primary); }
+    .b-depth { background: rgba(45,212,191,0.2); color: var(--teal); }
+    .b-direct { background: rgba(167,139,250,0.2); color: var(--purple); }
+    .b-mem { background: rgba(251,191,36,0.2); color: var(--warning); }
+    .b-done { background: rgba(74,222,128,0.2); color: var(--success); }
+    .thumbs { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 6px; }
+    .thumbs img { height: 68px; border-radius: 5px; border: 1px solid var(--border); cursor: zoom-in; }
+    .log-box { background: var(--code-bg); border: 1px solid var(--border); border-radius: 8px; padding: 10px; height: calc(100vh - 220px); overflow-y: auto; font-size: 11.5px; line-height: 1.45; white-space: pre-wrap; word-break: break-word; }
+    .hidden { display: none !important; }
+    #lightbox { position: fixed; inset: 0; background: rgba(0,0,0,0.85); z-index: 99; display: flex; align-items: center; justify-content: center; flex-direction: column; gap: 10px; padding: 20px; }
+    #lightbox img { max-width: 92vw; max-height: 82vh; border-radius: 8px; border: 2px solid var(--border); }
+    .toast { position: fixed; bottom: 16px; right: 16px; background: var(--card); border: 1px solid var(--primary); padding: 8px 14px; border-radius: 8px; z-index: 80; font-size: 12px; box-shadow: 0 6px 20px rgba(0,0,0,0.4); }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="between">
+      <div class="row">
+        <strong style="font-size:15px">AMP1 Agent 实时控制台</strong>
+        <span class="pill"><span id="dot-h" class="dot"></span>Harness :8001</span>
+        <span class="pill"><span id="dot-r" class="dot"></span>机器人推理</span>
+        <span class="pill"><span id="dot-d" class="dot"></span>ROS2 深度 :8090</span>
+        <span class="pill mono">耗时 <span id="timer-elapsed">0.0s</span> / 480s</span>
+      </div>
+      <div class="row">
+        <button id="btn-start-all" class="btn btn-success">▶ 一键全部启动</button>
+        <button id="btn-h-toggle" class="btn btn-primary">启动 Harness</button>
+        <button id="btn-r-toggle" class="btn">启动机器人</button>
+        <button id="btn-depth" class="btn btn-teal">启动深度桥</button>
+        <button id="btn-stop-all" class="btn btn-danger">🛑 急停并回零</button>
+        <button id="btn-theme" class="btn">主题</button>
+      </div>
+    </div>
+  </header>
+
+  <div class="config-bar">
+    <span class="field"><label>Demo</label>
+      <select id="cfg-demo">
+        <option value="D3" selected>D3 谷物站 (毛毡出区)</option>
+        <option value="D1">D1 桌面整理</option>
+        <option value="D2">D2 智慧药房</option>
+        <option value="D4">D4 汉诺塔</option>
+        <option value="D5">D5 化学实验</option>
+        <option value="CUSTOM">CUSTOM</option>
+      </select>
+    </span>
+    <span class="field"><label>Case</label><input id="cfg-case" type="number" value="1" min="1" max="6" style="width:46px"/></span>
+    <span class="field"><label>主脑</label>
+      <select id="cfg-backend">
+        <option value="openai" selected>GPT-6.2 Astra</option>
+        <option value="vertex">Gemini 4 Argon</option>
+      </select>
+    </span>
+    <span class="field"><label>思考档</label>
+      <select id="cfg-effort">
+        <option value="medium">medium</option>
+        <option value="high" selected>high</option>
+        <option value="xhigh">xhigh</option>
+      </select>
+    </span>
+    <span class="field"><label>深度</label>
+      <select id="cfg-depth">
+        <option value="ros-http" selected>ros-http (真深度)</option>
+        <option value="monocular">monocular</option>
+        <option value="none">none</option>
+      </select>
+    </span>
+    <span class="field"><label>推理</label>
+      <select id="cfg-infer">
+        <option value="async" selected>TT-RTC (async)</option>
+        <option value="sync">Sync</option>
+      </select>
+    </span>
+    <span class="field"><label><input id="cfg-direct" type="checkbox" checked/> 允许直控微调</label></span>
+    <span class="field"><label><input id="cfg-early" type="checkbox"/> DeepSeek 早停</label></span>
+    <span class="field"><label>机器人</label><input id="cfg-host" type="text" value="10.230.24.19" style="width:105px"/></span>
+    <span class="field"><label>SSH密码</label><input id="cfg-pass" type="password" placeholder="输入密码" style="width:76px"/></span>
+    <span class="field"><label>查看会话</label>
+      <select id="cfg-session" style="max-width:210px">
+        <option value="">自动跟踪最新会话</option>
+      </select>
+    </span>
+  </div>
+
+  <main>
+    <!-- LEFT COLUMN: CAMERAS + LIVE TELEMETRY + MEMORY -->
+    <div class="stack">
+      <div class="panel">
+        <div class="between" style="margin-bottom:8px">
+          <strong>实时视觉与深度帧</strong>
+          <span id="lbl-session" class="mono" style="color:var(--muted);font-size:11px">—</span>
+        </div>
+        <div class="cam-grid">
+          <div class="cam-box"><span class="cam-label">Front 前视</span><img id="img-front" alt="waiting..." /></div>
+          <div class="cam-box"><span class="cam-label" style="color:var(--teal)">Depth 硬件真深度</span><img id="img-depth" alt="waiting..." /></div>
+          <div class="cam-box"><span class="cam-label">Left Wrist 左腕</span><img id="img-left" alt="waiting..." /></div>
+          <div class="cam-box"><span class="cam-label">Right Wrist 右腕</span><img id="img-right" alt="waiting..." /></div>
+        </div>
+      </div>
+
+      <div class="panel stack">
+        <div class="between">
+          <strong>实时执行遥测（最新 Chunk）</strong>
+          <span id="lbl-done" class="badge b-done hidden">TASK COMPLETED</span>
+        </div>
+        <div class="stat-grid mono">
+          <div class="stat"><div class="k">总 Chunk</div><div class="v" id="st-chunk">0</div></div>
+          <div class="stat"><div class="k">推理耗时</div><div class="v" id="st-ms">—</div></div>
+          <div class="stat"><div class="k">位移 / TUD</div><div class="v" id="st-tud">—</div></div>
+          <div class="stat"><div class="k">峰值电流</div><div class="v" id="st-cur">—</div></div>
+        </div>
+        <div style="font-size:12px">
+          <span style="color:var(--muted)">当前技能指令：</span>
+          <span id="st-instr" class="mono" style="color:var(--primary)">（待机）</span>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="between" style="margin-bottom:6px">
+          <strong>Agent 工作记忆（<code>update_memory</code>）</strong>
+          <span class="mono" style="color:var(--muted);font-size:11px" id="lbl-frames">0 frames</span>
+        </div>
+        <pre id="mem-box" class="mono" style="max-height:220px;overflow-y:auto">{}</pre>
+      </div>
+    </div>
+
+    <!-- RIGHT COLUMN: STEP-BY-STEP REASONING TIMELINE + LOGS -->
+    <div class="panel">
+      <div class="between">
+        <div class="tabs" style="border:none;margin:0;padding:0">
+          <button class="tab active" data-view="timeline">推理与工具执行时间线</button>
+          <button class="tab" data-view="hlog">Harness 实时日志</button>
+          <button class="tab" data-view="rlog">机器人客户端日志</button>
+        </div>
+        <label style="font-size:11.5px;color:var(--muted)"><input id="chk-autoscroll" type="checkbox" checked/> 自动滚到底部</label>
+      </div>
+      <div style="border-bottom:1px solid var(--border);margin:8px 0 10px"></div>
+
+      <div id="view-timeline" class="timeline">
+        <div style="color:var(--muted);padding:20px;text-align:center">等待会话数据… 点击顶部「一键全部启动」或选择历史会话回放。</div>
+      </div>
+      <div id="view-hlog" class="log-box mono hidden"></div>
+      <div id="view-rlog" class="log-box mono hidden"></div>
+    </div>
+  </main>
+
+  <div id="lightbox" class="hidden" onclick="this.classList.add('hidden')">
+    <img id="lb-img" src="" />
+    <div id="lb-cap" class="mono" style="color:#fff;font-size:12px"></div>
+  </div>
+  <div id="toast" class="toast hidden"></div>
+
+  <script>
+    const $ = id => document.getElementById(id);
+    let state = null;
+    let activeView = "timeline";
+    let lastTimelineSig = "";
+
+    // Restore SSH pass from sessionStorage only (never persisted to disk/repo)
+    const savedPass = sessionStorage.getItem("amp1_ssh_pass");
+    if (savedPass) $("cfg-pass").value = savedPass;
+    $("cfg-pass").addEventListener("input", () => sessionStorage.setItem("amp1_ssh_pass", $("cfg-pass").value));
+
+    // Theme
+    if (localStorage.getItem("amp1_console_theme") === "light") document.documentElement.setAttribute("data-theme", "light");
+    $("btn-theme").onclick = () => {
+      const light = document.documentElement.getAttribute("data-theme") === "light";
+      document.documentElement.setAttribute("data-theme", light ? "dark" : "light");
+      localStorage.setItem("amp1_console_theme", light ? "dark" : "light");
+    };
+
+    // Right panel view tabs
+    document.querySelectorAll(".tab").forEach(btn => btn.onclick = () => {
+      activeView = btn.dataset.view;
+      document.querySelectorAll(".tab").forEach(b => b.classList.toggle("active", b === btn));
+      $("view-timeline").classList.toggle("hidden", activeView !== "timeline");
+      $("view-hlog").classList.toggle("hidden", activeView !== "hlog");
+      $("view-rlog").classList.toggle("hidden", activeView !== "rlog");
+    });
+
+    function showToast(msg) {
+      const t = $("toast");
+      t.textContent = msg;
+      t.classList.remove("hidden");
+      clearTimeout(t._tm);
+      t._tm = setTimeout(() => t.classList.add("hidden"), 3200);
+    }
+
+    function openLightbox(src, caption) {
+      $("lb-img").src = src;
+      $("lb-cap").textContent = caption;
+      $("lightbox").classList.remove("hidden");
+    }
+
+    function collectConfig() {
+      return {
+        demo: $("cfg-demo").value,
+        case: parseInt($("cfg-case").value || "1", 10),
+        backend: $("cfg-backend").value,
+        reasoning_effort: $("cfg-effort").value,
+        depth_source: $("cfg-depth").value,
+        depth_url: `http://${$("cfg-host").value.trim()}:8090`,
+        infer_type: $("cfg-infer").value,
+        direct_motion: $("cfg-direct").checked,
+        early_stop: $("cfg-early").checked,
+        robot_host: $("cfg-host").value.trim(),
+        robot_user: "xr",
+        robot_pass: $("cfg-pass").value,
+        port: 8001,
+      };
+    }
+
+    async function postApi(url, body = {}) {
+      const r = await fetch(url, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      });
+      return await r.json();
+    }
+
+    $("btn-start-all").onclick = async () => {
+      showToast("正在启动 Harness 并连接机器人…");
+      const res = await postApi("/api/start_all", collectConfig());
+      showToast(res.ok ? "已全部启动！" : `启动失败：${res.error || res.robot?.error || "检查配置"}`);
+      poll();
+    };
+    $("btn-stop-all").onclick = async () => {
+      showToast("正在发 SIGINT 急停并回零机械臂…");
+      const res = await postApi("/api/stop_all", collectConfig());
+      showToast(res.ok ? "已发送回零停机信号并关闭 Harness" : "停机异常，请检查终端");
+      poll();
+    };
+    $("btn-h-toggle").onclick = async () => {
+      const running = state?.harness?.running;
+      const res = await postApi(running ? "/api/harness/stop" : "/api/harness/start", collectConfig());
+      showToast(res.ok ? (running ? "Harness 已停止" : "Harness 已启动") : `失败：${res.error}`);
+      poll();
+    };
+    $("btn-r-toggle").onclick = async () => {
+      const running = state?.robot?.running;
+      const res = await postApi(running ? "/api/robot/stop" : "/api/robot/start", collectConfig());
+      showToast(res.ok ? (running ? "已发送机器人停机回零" : "机器人推理已启动") : `失败：${res.error}`);
+      poll();
+    };
+    $("btn-depth").onclick = async () => {
+      showToast("正在启动机器人端 ROS2 深度桥 :8090…");
+      const res = await postApi("/api/depth_bridge/start", collectConfig());
+      showToast(res.ok ? "深度桥启动命令已下发" : `失败：${res.error}`);
+      setTimeout(poll, 1800);
+    };
+
+    function badgeClass(tool) {
+      if (tool === "run_vla") return "b-vla";
+      if (tool === "inspect_depth" || tool === "crop_zoom" || tool === "observe") return "b-depth";
+      if (tool === "move_arm_delta" || tool === "set_gripper") return "b-direct";
+      if (tool === "finish_task") return "b-done";
+      return "b-mem";
+    }
+    function cardClass(tools) {
+      if (tools.includes("finish_task")) return "done";
+      if (tools.includes("move_arm_delta") || tools.includes("set_gripper")) return "direct";
+      if (tools.includes("inspect_depth")) return "depth";
+      return "";
+    }
+    function esc(s) {
+      return String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
+    }
+
+    function updateCam(imgId, session, fname) {
+      const el = $(imgId);
+      if (!session || !fname) { el.removeAttribute("src"); return; }
+      const url = `/api/frame/${encodeURIComponent(session)}/${encodeURIComponent(fname)}`;
+      if (el.dataset.fname !== `${session}/${fname}`) {
+        el.dataset.fname = `${session}/${fname}`;
+        el.src = url + "?t=" + Date.now();
+        el.onclick = () => openLightbox(el.src, `${session} / ${fname}`);
+      }
+    }
+
+    function renderTimeline(session, turns) {
+      const sig = JSON.stringify([session, turns.length, turns.map(t => (t.results || []).length)]);
+      if (sig === lastTimelineSig) return;
+      lastTimelineSig = sig;
+      const box = $("view-timeline");
+      if (!turns || turns.length === 0) {
+        box.innerHTML = `<div style="color:var(--muted);padding:20px;text-align:center">当前会话暂无推理步骤…</div>`;
+        return;
+      }
+      box.innerHTML = turns.map(t => {
+        const names = (t.tool_calls || []).map(c => c.name);
+        const badges = names.map(n => `<span class="badge ${badgeClass(n)} mono">${esc(n)}</span>`).join(" ");
+        const thinkTxt = t.think_s != null ? `思考 ${t.think_s}s` : "";
+        const textHtml = t.text ? `<div style="margin:6px 0;color:var(--fg)">${esc(t.text)}</div>` : "";
+        const resultsHtml = (t.results || []).map(r => {
+          const res = r.result || {};
+          const stop = res.stop_reason || res.status || "ok";
+          const chunks = res.chunks_executed ? ` · ${res.chunks_executed} chunks (${res.elapsed_tool_s || 0}s)` : "";
+          let extra = "";
+          if (r.tool === "inspect_depth" && res.depth?.deltas_from_P0) {
+            extra = `<div class="mono" style="color:var(--teal);font-size:11px;margin-top:3px">3D 差值: ${esc(JSON.stringify(res.depth.deltas_from_P0))}</div>`;
+          } else if (r.tool === "move_arm_delta" && res.details?.last_applied) {
+            extra = `<div class="mono" style="color:var(--purple);font-size:11px;margin-top:3px">直控执行: ${esc(JSON.stringify(res.details.last_applied))}</div>`;
+          }
+          const thumbs = (r.frames || []).map(fn => {
+            const src = `/api/frame/${encodeURIComponent(session)}/${encodeURIComponent(fn)}`;
+            return `<img src="${src}" title="${esc(fn)}" onclick="openLightbox('${src}','${esc(fn)}')" />`;
+          }).join("");
+          return `
+            <div style="margin-top:6px;padding-top:6px;border-top:1px dashed var(--border)">
+              <div class="between" style="font-size:11.5px">
+                <strong class="mono">${esc(r.tool)}</strong>
+                <span class="mono" style="color:var(--muted)">${esc(stop)}${esc(chunks)}</span>
+              </div>
+              <pre class="mono" style="margin-top:4px">${esc(JSON.stringify(r.args))}</pre>
+              ${extra}
+              ${thumbs ? `<div class="thumbs">${thumbs}</div>` : ""}
+            </div>`;
+        }).join("");
+
+        return `
+          <div class="turn-card ${cardClass(names)}">
+            <div class="between">
+              <div class="row"><strong class="mono">Turn #${t.turn}</strong> ${badges}</div>
+              <span class="mono" style="color:var(--muted);font-size:11px">${esc(thinkTxt)}</span>
+            </div>
+            ${textHtml}
+            ${resultsHtml}
+          </div>`;
+      }).join("");
+      if ($("chk-autoscroll").checked) box.scrollTop = box.scrollHeight;
+    }
+
+    async function poll() {
+      try {
+        const sel = $("cfg-session").value;
+        const depthUrl = `http://${$("cfg-host").value.trim()}:8090`;
+        const qs = new URLSearchParams({ depth_url: depthUrl });
+        if (sel) qs.set("session", sel);
+        const r = await fetch("/api/status?" + qs.toString());
+        state = await r.json();
+
+        // Status pills & toggle buttons
+        $("dot-h").className = "dot " + (state.harness.running ? "on" : "");
+        $("dot-r").className = "dot " + (state.robot.running ? "on" : "");
+        $("dot-d").className = "dot " + (state.depth_bridge.ok ? "on" : "err");
+        $("btn-h-toggle").textContent = state.harness.running ? "停止 Harness" : "启动 Harness";
+        $("btn-r-toggle").textContent = state.robot.running ? "停止机器人" : "启动机器人";
+
+        // Populate session dropdown cleanly without resetting selection
+        const selEl = $("cfg-session");
+        const currVal = selEl.value;
+        const opts = ['<option value="">自动跟踪最新会话</option>'].concat(
+          (state.sessions || []).map(s => `<option value="${esc(s)}">${esc(s)}</option>`)
+        );
+        const joined = opts.join("");
+        if (selEl.dataset.sig !== joined) {
+          selEl.dataset.sig = joined;
+          selEl.innerHTML = joined;
+          selEl.value = currVal;
+        }
+
+        // Terminal logs
+        const hBox = $("view-hlog");
+        hBox.textContent = (state.harness.logs || []).join("\n") || "(Harness 未输出日志)";
+        if ($("chk-autoscroll").checked && activeView === "hlog") hBox.scrollTop = hBox.scrollHeight;
+        const rBox = $("view-rlog");
+        rBox.textContent = (state.robot.logs || []).join("\n") || "(机器人客户端未输出日志)";
+        if ($("chk-autoscroll").checked && activeView === "rlog") rBox.scrollTop = rBox.scrollHeight;
+
+        const sd = state.session_data;
+        if (!sd) return;
+        const sess = state.active_session;
+        $("lbl-session").textContent = sess || "—";
+        $("lbl-frames").textContent = `${sd.frame_count} frames`;
+        $("lbl-done").classList.toggle("hidden", !sd.meta.completed);
+
+        if (sd.meta.started_ts && sd.meta.last_ts) {
+          const el = Math.max(0, sd.meta.last_ts - sd.meta.started_ts);
+          $("timer-elapsed").textContent = `${el.toFixed(1)}s`;
+        }
+
+        updateCam("img-front", sess, sd.latest_cams.front);
+        updateCam("img-depth", sess, sd.latest_cams.front_depth);
+        updateCam("img-left", sess, sd.latest_cams.left_wrist);
+        updateCam("img-right", sess, sd.latest_cams.right_wrist);
+
+        const c = sd.latest_chunk;
+        $("st-chunk").textContent = sd.meta.total_chunks || 0;
+        if (c) {
+          $("st-ms").textContent = `${c.ms ?? "—"} ms`;
+          $("st-tud").textContent = `${c.pos_delta ?? "—"} / ${c.tud ?? "—"}`;
+          $("st-cur").textContent = `${c.cur_max ?? "—"} A`;
+          $("st-instr").textContent = c.instruction ? `[${c.step}] ${c.instruction}` : `[${c.tool}] ${JSON.stringify(c.applied || "")}`;
+        }
+        $("mem-box").textContent = JSON.stringify(sd.working_memory || {}, null, 2);
+        renderTimeline(sess, sd.turns || []);
+      } catch (e) {
+        console.error(e);
+      }
+    }
+
+    $("cfg-session").addEventListener("change", () => { lastTimelineSig = ""; poll(); });
+    poll();
+    setInterval(poll, 1200);
+  </script>
+</body>
+</html>
